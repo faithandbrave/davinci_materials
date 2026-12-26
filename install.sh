@@ -6,7 +6,7 @@
 #   ./install.sh --drfx       # 配布用の .drfx も作る
 #
 # 自分の環境に入れるだけならこれで済む。人に渡すときは --drfx で
-# dist/Elegant Dance Titles.drfx を作り、相手にダブルクリックしてもらう。
+# dist/Elegant Dance.drfx を作り、相手にダブルクリックしてもらう。
 
 set -euo pipefail
 cd "$(dirname "$0")"
