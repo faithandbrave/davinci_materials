@@ -1420,7 +1420,7 @@ def add_valance(
     t.tool(
         shadow_b,
         "Blur",
-        {"Input": I(op=shadow_d), "XBlurSize": I(26)},
+        {"Input": I(op=shadow_d), "XBlurSize": I(expr="26*(Canvas.Width/1920)")},
         pos=(x + 360, y + 120),
     )
 
@@ -1527,7 +1527,7 @@ def add_sparkle(
         "Glow",
         {
             "Input": I(op=render),
-            "XGlowSize": I(7),
+            "XGlowSize": I(expr="7*(Canvas.Width/1920)"),
             "Glow": I(0.62),
             "GreenScale": I(0.86),
             "BlueScale": I(0.52),

@@ -143,7 +143,7 @@ def add_sparkle_field(t, *, ctrl="Ctrl", count=58, seed=20261227,
         {
             "Input": I(op="SparkRender"),
             # 強くかけると 4 条の形が潰れて、ただの丸い点になる
-            "XGlowSize": I(6),
+            "XGlowSize": I(expr="6*(Canvas.Width/1920)"),
             "Glow": I(0.55),
             "GreenScale": I(0.88),
             "BlueScale": I(0.58),
@@ -252,7 +252,7 @@ def add_bubbles(t, *, ctrl="Ctrl", count=26, seed=7781, pos=(-2000, 0)):
     t.tool(
         "BubSoft",
         "Blur",
-        {"Input": I(op="BubRender"), "XBlurSize": I(1.6)},
+        {"Input": I(op="BubRender"), "XBlurSize": I(expr="1.6*(Canvas.Width/1920)")},
         pos=(pos[0] + 48 * (count + 3), pos[1]),
     )
     return "BubSoft"
@@ -309,7 +309,7 @@ def add_bokeh(t, *, ctrl="Ctrl", count=34, seed=424242, pos=(-2000, 0)):
     t.tool(
         "BokBlur",
         "Blur",
-        {"Input": I(op="BokRender"), "XBlurSize": I(11)},
+        {"Input": I(op="BokRender"), "XBlurSize": I(expr="11*(Canvas.Width/1920)")},
         pos=(pos[0] + 46 * (count + 3), pos[1]),
     )
     t.tool(
@@ -317,7 +317,7 @@ def add_bokeh(t, *, ctrl="Ctrl", count=34, seed=424242, pos=(-2000, 0)):
         "Glow",
         {
             "Input": I(op="BokBlur"),
-            "XGlowSize": I(16),
+            "XGlowSize": I(expr="16*(Canvas.Width/1920)"),
             "Glow": I(0.45),
             "BlendClone": I(1.0),
         },

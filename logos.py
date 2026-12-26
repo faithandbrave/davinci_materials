@@ -160,7 +160,7 @@ def add_logo_shadow(t, logo_xf, *, ctrl="Ctrl", pos=(-500, 300)):
     t.tool(
         "ShadowBlur",
         "Blur",
-        {"Input": I(op="ShadowXf"), "XBlurSize": I(9)},
+        {"Input": I(op="ShadowXf"), "XBlurSize": I(expr="9*(Canvas.Width/1920)")},
         pos=(pos[0] + 110, pos[1]),
     )
     t.tool(
@@ -303,7 +303,7 @@ def add_veil(t, logo_xf, *, ctrl="Ctrl", pos=(-600, 0)):
         "Blur",
         {
             "Input": I(op=logo_xf),
-            "XBlurSize": I(expr=f"34*(1-{ctrl}.A0)+18*(1-{ctrl}.B0)"),
+            "XBlurSize": I(expr=f"(34*(1-{ctrl}.A0)+18*(1-{ctrl}.B0))*(Canvas.Width/1920)"),
         },
         pos=pos,
     )
@@ -314,7 +314,7 @@ def add_veil(t, logo_xf, *, ctrl="Ctrl", pos=(-600, 0)):
         {
             "Input": I(op=soft),
             # 止まったら厳密に 0。残すと最後までロゴが滲む
-            "XGlowSize": I(expr=f"10+44*(1-{ctrl}.A0)"),
+            "XGlowSize": I(expr=f"(10+44*(1-{ctrl}.A0))*(Canvas.Width/1920)"),
             "Gain": I(expr=f"0.62*(1-{ctrl}.A0)^1.4"),
         },
         pos=(pos[0] + 110, pos[1]),
@@ -477,7 +477,7 @@ def add_rays(t, *, ctrl="Ctrl", count=16, stage=1, radius=0.42, pos=(-900, 400))
     t.tool(
         "RayGlow",
         "Glow",
-        {"Input": I(op=r), "XGlowSize": I(9), "Glow": I(0.4),
+        {"Input": I(op=r), "XGlowSize": I(expr="9*(Canvas.Width/1920)"), "Glow": I(0.4),
          "BlendClone": I(1.0)},
         pos=(pos[0] + 40 * (count + 2), pos[1]),
     )
@@ -554,7 +554,7 @@ def add_cinematic(t, logo_xf, *, ctrl="Ctrl", pos=(-600, 0)):
             "Input": I(op=push),
             # 止まったら厳密に 0 にする。わずかでも残すと、
             # 細いセリフ体のロゴが最後まで滲んだままになる。
-            "XGlowSize": I(expr=f"10+44*(1-{ctrl}.A0)"),
+            "XGlowSize": I(expr=f"(10+44*(1-{ctrl}.A0))*(Canvas.Width/1920)"),
             "Gain": I(expr=f"0.62*(1-{ctrl}.A0)^1.4"),
         },
         pos=(pos[0] + 110, pos[1]),
@@ -865,14 +865,14 @@ def add_neon(t, logo_xf, *, ctrl="Ctrl", pos=(-600, 0)):
     t.tool(
         "NeonNear",
         "Glow",
-        {"Input": I(op="NeonTint"), "XGlowSize": I(11), "Glow": I(0.30),
+        {"Input": I(op="NeonTint"), "XGlowSize": I(expr="11*(Canvas.Width/1920)"), "Glow": I(0.30),
          "BlendClone": I(1.0)},
         pos=(pos[0] + 110, pos[1]),
     )
     t.tool(
         "NeonFar",
         "Glow",
-        {"Input": I(op="NeonTint"), "XGlowSize": I(52), "Glow": I(0.40),
+        {"Input": I(op="NeonTint"), "XGlowSize": I(expr="52*(Canvas.Width/1920)"), "Glow": I(0.40),
          "BlendClone": I(1.0)},
         pos=(pos[0] + 110, pos[1] + 90),
     )
@@ -974,7 +974,7 @@ def add_light_leak(t, *, ctrl="Ctrl", pos=(-900, 460)):
     t.tool(
         "LeakBlur",
         "Blur",
-        {"Input": I(op="Leak"), "XBlurSize": I(150)},
+        {"Input": I(op="Leak"), "XBlurSize": I(expr="150*(Canvas.Width/1920)")},
         pos=(pos[0] + 120, pos[1]),
     )
     return "LeakBlur"
@@ -1182,7 +1182,7 @@ def add_logo_bug(t, *, ctrl="Ctrl", pos=(-900, 0)):
     t.tool(
         "BugShadowBlur",
         "Blur",
-        {"Input": I(op="BugShadow"), "XBlurSize": I(7)},
+        {"Input": I(op="BugShadow"), "XBlurSize": I(expr="7*(Canvas.Width/1920)")},
         pos=(pos[0] + 330, pos[1] + 120),
     )
     t.tool(

@@ -62,7 +62,7 @@ def soft_dissolve():
         "SoftGlow",
         {
             "Input": I(op="Dsv"),
-            "XGlowSize": I(14),
+            "XGlowSize": I(expr="14*(Canvas.Width/1920)"),
             "Gain": I(expr=f"Ctl.Amount*max(0,sin({PROGRESS}.Value*3.1416))^1.2"),
         },
         pos=(120, 0),
