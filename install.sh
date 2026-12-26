@@ -70,14 +70,19 @@ cat <<'MSG'
 == 使い方
 
 タイトル
-  Effects ライブラリ > Titles > Elegant Dance に 5 種類出ます。
-  タイムラインに置いて、Inspector で文字・装飾のモチーフ・In/Out を変えます。
+  Effects ライブラリ > Titles > Elegant Dance に 15 種類出ます。
+  01〜05 が装飾付きのタイトル、50番台が名前テロップ、70番台が
+  字面だけで見せるシネマ系、80/90番台がエンドロールと章扉です。
+  タイムラインに置いて、Inspector で文字・装飾・In/Out を変えます。
 
 重ねるエフェクト
-  Effects ライブラリ > Generators > Elegant Dance に 12 種類出ます。
-  赤い幕（10）、重ねるエフェクト（20番台）、ロゴ（30〜40番台）です。
-  映像やタイトルの上のトラックに置き、合成モードを Screen か Add に
-  してください。Amount / Size / Speed / Color を変えられます。
+  Effects ライブラリ > Generators > Elegant Dance に 14 種類出ます。
+  赤い幕（10）、重ねるエフェクト（20番台）、不透明な背景（25）、
+  ロゴアニメーション（30〜40番台）、写真枠（60）です。
+  ロゴと写真は Inspector で画像を差し替えて使います。
+
+  20番台は映像やタイトルの上のトラックに置き、合成モードを Screen か
+  Add にしてください。25 Backdrop だけは不透明なので、下に敷きます。
 
 赤い幕
   media/curtain_open_1080.mov をメディアプールに読み込み、タイトルやロゴの
