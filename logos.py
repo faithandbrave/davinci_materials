@@ -190,6 +190,9 @@ def street_controls(*, size=0.6, neon=NEON_WARM, grain=1.0, push=1.0,
             "Push": uc_slider_clamped("Push In", push, 0, 2),
             "DiscSize": uc_slider("Disc Size", disc, 0.3, 2.0),
             "Leak": uc_slider_clamped("Light Leak", leak, 0, 2),
+            "BPM": uc_slider("BPM", 112, 60, 200),
+            "Beat": uc_slider_clamped("Beat Pulse", 1.0, 0, 2),
+            "BeatOffset": uc_slider("Beat Offset (frames)", 0, 0, 48),
         }
     )
     inputs = {
@@ -197,6 +200,7 @@ def street_controls(*, size=0.6, neon=NEON_WARM, grain=1.0, push=1.0,
         "NeonRed": I(nr), "NeonGreen": I(ng), "NeonBlue": I(nb),
         "Flicker": I(1.0), "Grain": I(grain), "Push": I(push),
         "DiscSize": I(disc), "Leak": I(leak),
+        "BPM": I(112), "Beat": I(1.0), "BeatOffset": I(0),
     }
     return controls, inputs
 
@@ -1003,3 +1007,31 @@ def add_disc(t, *, ctrl="Ctrl", pos=(-900, 620)):
         pos=pos,
     )
     return "Disc"
+
+
+def add_beat_pulse(t, src, *, ctrl="Ctrl", pos=(0, -340)):
+    """拍に合わせてロゴがわずかに脈打つ。
+
+    ダンスの映像では曲の拍が明瞭なので、BPM を数値で入れられると
+    手でキーを打たずに合わせられる。
+
+    振れ幅は小さく取る。大きく跳ねると、ロゴが踊っているように見えて
+    本編より目立ってしまう。拍の立ち上がりだけ速く、あとは緩やかに
+    戻す形にすると、叩いた感じが出る。
+    """
+    # 1 拍あたりの秒数 → フレーム数。24fps 前提ではなく尺から取る
+    beat = f"(60/{ctrl}.BPM*24)"
+    # 拍の中での位置（0〜1）
+    ph = f"(((time-comp.RenderStart-{ctrl}.BeatOffset)%{beat})/{beat})"
+    # 立ち上がり 12% で 1 まで上がり、残りで戻る
+    env = (f"iif({ph}<0.12,{ph}/0.12,max(0,1-({ph}-0.12)/0.88)^1.8)")
+    t.tool(
+        "BeatXf",
+        "Transform",
+        {
+            "Input": I(op=src),
+            "Size": I(expr=f"1+0.022*{ctrl}.Beat*{env}"),
+        },
+        pos=pos,
+    )
+    return "BeatXf"

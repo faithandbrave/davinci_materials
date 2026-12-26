@@ -66,6 +66,7 @@ from logos import (
     add_disc,
     add_grain,
     add_light_leak,
+    add_beat_pulse,
     add_neon,
     add_push,
     street_controls,
@@ -1071,7 +1072,8 @@ def _street_ctrl(t, **kw):
     return "Ctrl"
 
 
-def _expose_street(t, *, disc=False, leak=False, size=0.6):
+def _expose_street(t, *, disc=False, leak=False, beat=False,
+                   push=True, size=0.6):
     t.expose("Ctrl", "HdrText", "Logo")
     t.expose("Logo", "Clip", "Logo Image")
     t.expose("Ctrl", "LogoSize", "Logo Size", default=size)
@@ -1081,7 +1083,12 @@ def _expose_street(t, *, disc=False, leak=False, size=0.6):
     t.expose("Ctrl", "NeonBlue", group=61, default=0.18)
     t.expose("Ctrl", "Flicker", "Flicker", default=1.0)
     t.expose("Ctrl", "Grain", "Film Grain", default=1.0)
-    t.expose("Ctrl", "Push", "Push In", default=1.0)
+    if push:
+        t.expose("Ctrl", "Push", "Push In", default=1.0)
+    if beat:
+        t.expose("Ctrl", "BPM", "BPM", default=112)
+        t.expose("Ctrl", "Beat", "Beat Pulse", default=1.0)
+        t.expose("Ctrl", "BeatOffset", "Beat Offset (frames)", default=0)
     if disc:
         t.expose("Ctrl", "DiscSize", "Disc Size", default=1.0)
     if leak:
@@ -1162,6 +1169,27 @@ def lyric_line():
     return "75 Lyric Line", t.render()
 
 
+def logo_beat():
+    """拍に合わせてロゴが脈打つ。BPM を数値で入れる。
+
+    ダンスの映像では曲の拍が明瞭なので、BPM を入れられると手でキーを
+    打たずに合わせられる。振れ幅は 2.2% と小さい。大きく跳ねると
+    ロゴが踊っているように見えて、本編より目立ってしまう。
+    """
+    t = Template("ElegantLogoBeat", category="Generators")
+    _street_ctrl(t, disc=0.0, leak=0.0)
+    xf = add_logo_loader(t)
+    neon = add_neon(t, xf)
+    body = stack_street(t, [(neon, "1"), (xf, "1")])
+    beat = add_beat_pulse(t, body)
+    out = add_grain(t, beat)
+    add_canvas(t)
+    add_output(t, stack(t, [(out, "Ctrl.E0")]))
+    # 拍で脈打つので、寄りは入れない。両方あると落ち着かない
+    _expose_street(t, beat=True, push=False)
+    return "47 Logo Beat", t.render(), "Generators"
+
+
 BUILDERS = [
     sprig_large,
     sprig_lower_third,
@@ -1183,6 +1211,7 @@ BUILDERS = [
     logo_reveal,
     logo_neon,
     logo_disco,
+    logo_beat,
     name_simple,
     name_couple,
     name_plate,
