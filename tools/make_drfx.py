@@ -78,6 +78,13 @@ def build_settings(stage: str):
         img = os.path.join(folder, "Images")
         os.makedirs(img, exist_ok=True)
         shutil.copy2(os.path.join(ROOT, "assets", "logo_placeholder.png"), img)
+    # 使い方を同梱する。入れたあとテンプレート置き場を開けば読める
+    guide = os.path.join(ROOT, "GUIDE.md")
+    if os.path.exists(guide):
+        for kind in ("Titles",):
+            folder = os.path.join(dest, kind, CATEGORY)
+            if os.path.isdir(folder):
+                shutil.copy2(guide, os.path.join(folder, "使い方.md"))
     return dest
 
 
