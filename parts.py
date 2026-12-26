@@ -428,7 +428,7 @@ def translate_points(pts, dx, dy):
     return [{**p, "X": p["X"] + dx, "Y": p["Y"] + dy} for p in pts]
 
 
-def motif_laurel(s, a):
+def motif_laurel(s, a, u=1.0):
     """月桂樹。茎の上下に 1 枚ずつ。左右で反りの向きを変える。"""
     L, W = 0.0205 * s, 0.0064 * s
     return [
@@ -451,23 +451,31 @@ def spiral_points(turns, r0, r1, origin=(0.0, 0.0), segments=52, phase=0.0):
     return pts
 
 
-def motif_tulip(s, a):
-    """チューリップ。先の尖った花弁 3 枚で杯をつくり、根元に葉を 1 枚。
+def motif_tulip(s, a, u=1.0):
+    """チューリップ。1 本の茎に花は 1 つだけ付く。
 
-    花弁を丸く広く取るとデイジーになってしまう。細く立てて、
-    外側の 2 枚をわずかに開くと、チューリップの杯に見える。
+    茎に沿って花を並べると、植物としておかしい。先端にだけ花を咲かせ、
+    途中の節には葉を出す。葉は根元ほど大きく、茎を抱くように寝かせる。
     """
+    if u < 0.82:
+        # 途中の節は葉だけ。チューリップの葉は幅広で茎に沿って立つ
+        lean = 58 - 26 * u
+        return [
+            (leaf_points(0.030 * s, 0.0105 * s, a + lean, bow=0.42, curve=0.26),
+             True, None),
+        ]
+    # 杯のかたち。先の尖ったレンズ形を重ねると炎のように尖るので、
+    # 先の丸い花弁 (petal_points) を 3 枚、少しだけ開いて重ねる。
     up = a + 68
-    L, W = 0.0250 * s, 0.0098 * s
+    L, W = 0.0244 * s, 0.0132 * s
     return [
-        (leaf_points(L * 0.84, W * 0.92, up - 19, bow=0.56, curve=-0.16), True, None),
-        (leaf_points(L * 0.84, W * 0.92, up + 19, bow=0.56, curve=0.16), True, None),
-        (leaf_points(L, W, up, bow=0.54), True, None),
-        (leaf_points(0.017 * s, 0.0052 * s, a - 44, curve=-0.2), True, None),
+        (petal_points(L * 0.86, W * 0.86, up - 22), True, None),
+        (petal_points(L * 0.86, W * 0.86, up + 22), True, None),
+        (petal_points(L, W, up), True, None),
     ]
 
 
-def motif_sakura(s, a):
+def motif_sakura(s, a, u=1.0):
     """桜。先端に切れ込みのある花弁が 5 枚と、中心の芯。"""
     L, W = 0.0150 * s, 0.0132 * s
     out = [
@@ -477,7 +485,7 @@ def motif_sakura(s, a):
     return out
 
 
-def motif_rose(s, a):
+def motif_rose(s, a, u=1.0):
     """バラ。丸い花弁を 2 段に重ね、塗らずに線で描く。
 
     塗りで重ねると輪郭が溶けて、ただの丸い塊になる。金 1 色では花弁の
@@ -592,7 +600,7 @@ def add_sprig(
         angle = base + rnd.uniform(-9.0, 9.0)
         delay = 0.10 + 0.72 * tt
         opacity = _staged_opacity(ctrl, stage, delay)
-        for j, (pts, closed, stroke) in enumerate(motif(scale, angle)):
+        for j, (pts, closed, stroke) in enumerate(motif(scale, angle, u)):
             shape = f"{name}F{i}P{j}"
             sp = shape_polyline(
                 t, shape, translate_points(pts, px, py), closed=closed
@@ -877,7 +885,9 @@ def add_wreath(
                 ]
             else:
                 base = deg + lean_offset if radial else deg + 90 * sign
-                parts = floret(scale, base + rnd.uniform(-8.0, 8.0))
+                # 花だけを詰めると造花の輪に見える。1 つおきに葉を挟む。
+                parts = floret(scale, base + rnd.uniform(-8.0, 8.0),
+                               1.0 if i % 2 == 0 else 0.0)
 
             for j, (pts, closed, stroke) in enumerate(parts):
                 shape = f"{name}{side}{i}P{j}"

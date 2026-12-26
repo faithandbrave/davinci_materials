@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import math
 import os
+import random
 import sys
 
 import bpy
@@ -42,7 +43,16 @@ def parse_args(argv):
     p.add_argument("--subdiv-z", type=int, default=60)
     p.add_argument("--pleats", type=int, default=9)
     p.add_argument("--still", type=int, default=0, help="この 1 フレームだけ書き出す")
+    p.add_argument("--pleat-amp", type=float, default=None, help="ひだの深さを上書き")
+    p.add_argument("--exposure", type=float, default=None)
+    p.add_argument("--key", type=float, default=None)
+    p.add_argument("--fill", type=float, default=None)
+    p.add_argument("--foot", type=float, default=None)
+    p.add_argument("--rake", type=float, default=None)
+    p.add_argument("--key-size", type=float, default=None, help="主光源の大きさ。小さいほど影が硬い")
+    p.add_argument("--sheen-gb", type=float, default=None, help="sheen tint の緑と青")
     p.add_argument("--no-valance", action="store_true")
+    p.add_argument("--no-trim", action="store_true", help="金の装飾を省く")
     p.add_argument("--save-blend", default="")
     return p.parse_args(argv)
 
@@ -53,10 +63,36 @@ PANEL_W = 3.9  # 1 枚の幅
 PANEL_H = 5.3  # 丈。画面下端より下まで垂らす
 TOP_Z = 5.05  # 吊り元の高さ。画面上端より上に出して、吊り元を見せない
 OVERLAP = 0.12  # 左右が中央で重なる量
-PLEAT_AMP = 0.165  # 吊った状態のひだの深さ
+PLEAT_AMP = 0.165  # 吊った状態のひだの深さ（--pleat-amp で上書き）
 GATHER = 0.21  # 開ききったとき、幅が何倍まで縮むか
 PULL_OUT = 0.14  # 寄せた束を外へ逃がす量。市販の幕素材は左右に脚を残す
 HEM = 0.11  # 裾の折り返し。重りの代わりに生地を二重にする
+#: 見た目の既定値。--pleat-amp などで上書きできる。
+#: 参考にした素材は谷がほぼ黒まで落ちていて、輝度 30 未満が面積の 83%、
+#: 明暗比 (p95/p05) が 6.7 あった。ここを外すとペラペラに見える。
+LOOK = {
+    "exposure": -1.25,
+    "key": 2340.0,
+    "fill": 630.0,
+    "foot": 836.0,
+    "rake": 520.0,
+    "key_size": 4.0,
+    "sheen_gb": 0.105,
+}
+
+
+def apply_overrides(args):
+    global PLEAT_AMP
+    if args.pleat_amp is not None:
+        PLEAT_AMP = args.pleat_amp
+    for k in ("exposure", "key", "fill", "foot", "rake", "key_size"):
+        v = getattr(args, k)
+        if v is not None:
+            LOOK[k] = v
+    if args.sheen_gb is not None:
+        LOOK["sheen_gb"] = args.sheen_gb
+
+
 #: ピン留めする行と重み。1 行だけ固定すると、レール直下で布が折れる。
 PIN_ROWS = ((1.0, 0), (0.55, 1), (0.22, 2))
 #: シェイプキーで動かすときの、行ごとの追従量
@@ -104,21 +140,43 @@ SIDE_PLEATS = {-1: 10, 1: 9}
 SIDE_PHASE = {-1: 0.0, 1: 1.37}
 
 
-def pleat_depth(u: float, v: float, pleats: int, phase0: float = 0.0) -> float:
-    """ひだの深さ。v=0 がレール、v=1 が裾。
+#: ひだ 1 周期のうち、手前を向いた面が占める割合。
+#: 正弦波だと山と谷の曲率が同じで、谷に光が回り込んで落ちない。
+#: 実物のピンチプリーツは「平らな面」と「深く狭い折り」の繰り返しで、
+#: この狭い折りが自己遮蔽して黒く沈む。それが厚みと重さに見える。
+PLEAT_FACE = 0.54
+#: 面のわずかなふくらみ。完全に平らだと板に見える。
+PLEAT_BELLY = 0.14
 
-    位相と振幅をゆっくり揺らして不揃いにしたうえで、下へ行くほど深く、
-    本数が減るようにする。吊った布はレール側で摘まれて固定され、下では
-    ゆとりが解放されて隣のひだと合流するので、実物はこの向きになる。
+
+def pleat_depth(u: float, v: float, pleats: int, phase0: float = 0.0) -> float:
+    """ひだの奥行き。v=0 がレール、v=1 が裾。
+
+    下へ行くほど深く、本数が減る。吊った布はレール側で摘まれて固定され、
+    下ではゆとりが解放されて隣のひだと合流するので、実物はこの向きになる。
     """
-    phase = phase0 + 0.55 * math.sin(2 * math.pi * 1.7 * u + 0.9)
-    amp = 1.0 + 0.42 * math.sin(2 * math.pi * 2.3 * u + 2.1)
-    amp *= 1.0 + 0.18 * math.sin(2 * math.pi * 5.1 * u)
-    depth = 0.80 + 0.55 * v
-    hi = math.sin(2 * math.pi * pleats * u + phase)
-    lo = math.sin(2 * math.pi * (pleats * 0.62) * u + phase * 0.7 + 0.4)
-    w = v * v
-    return PLEAT_AMP * amp * depth * ((1.0 - w) * hi + w * lo)
+    # 縫い縮めの不揃いさ。等間隔に割ると波板に見える。
+    wobble = 1.0 + 0.34 * math.sin(2 * math.pi * 2.3 * u + 2.1 + phase0)
+    wobble *= 1.0 + 0.16 * math.sin(2 * math.pi * 5.1 * u + phase0 * 0.7)
+
+    p = u * pleats + phase0 * 0.16
+    _, t = divmod(p, 1.0)
+    if t < PLEAT_FACE:
+        # 手前の面。ゆるく張り出させる
+        f = t / PLEAT_FACE
+        shape = PLEAT_BELLY * math.sin(math.pi * f)
+    else:
+        # 奥へ折り返す。狭く深い谷をつくる
+        g = (t - PLEAT_FACE) / (1.0 - PLEAT_FACE)
+        tri = 1.0 - abs(2.0 * g - 1.0)
+        shape = -(tri * tri * (3.0 - 2.0 * tri))
+
+    # 裾ほど深く、本数は減る（低い周波数を混ぜる）
+    depth = 0.78 + 0.62 * v
+    if v > 0.0:
+        lo = math.sin(2 * math.pi * (pleats * 0.62) * u + phase0 * 0.7 + 0.4)
+        shape = (1.0 - v * v) * shape + (v * v) * (lo * 0.72)
+    return PLEAT_AMP * wobble * depth * shape
 
 
 def _arclen(points) -> float:
@@ -305,6 +363,146 @@ def make_panel(name: str, side: int, args) -> bpy.types.Object:
     return obj
 
 
+def make_gold() -> bpy.types.Material:
+    """金のモール。糸が撚ってあるので、横方向に細かく光る。"""
+    mat = bpy.data.materials.new("Gold")
+    mat.use_nodes = True
+    nt = mat.node_tree
+    bsdf = next(n for n in nt.nodes if n.bl_idname == "ShaderNodeBsdfPrincipled")
+    S = {x.identifier: x for x in bsdf.inputs}
+    S["Base Color"].default_value = (0.84, 0.60, 0.22, 1.0)
+    S["Metallic"].default_value = 1.0
+    S["Roughness"].default_value = 0.28
+    if "Anisotropic" in S:
+        S["Anisotropic"].default_value = 0.55
+    return mat
+
+
+def valance_hem(u: float, half: float, base: float):
+    """飾り幕の裾の 1 点。make_valance と同じ式を使う。"""
+    x = -half + 2 * half * u
+    frac = (u * VAL_SCALLOPS) % 1.0
+    z = base - VAL_DEPTH * math.sin(math.pi * frac) ** 0.72
+    y = VAL_Y + VAL_PLEAT_AMP * math.sin(2 * math.pi * VAL_PLEATS * u)
+    return x, y, z
+
+
+def make_fringe(valance, args, cords=900, length=0.235):
+    """飾り幕の裾に下がる金のブリオンフリンジ。
+
+    劇場の緞帳で、誰が見ても高級だと分かる唯一の記号がこれ。全フレームに
+    写り続けるうえ、波形の谷の継ぎ目も隠してくれる。
+
+    1 本ずつ物理計算すると重いので、静的な房として作って
+    Surface Deform で飾り幕に貼り付け、布と一緒に動かす。
+    """
+    half = PANEL_W - OVERLAP + VAL_MARGIN
+    base = TOP_Z + 0.32 - VAL_H
+    rnd = random.Random(4517)
+
+    verts, faces = [], []
+    radius = 0.0082
+    for i in range(cords):
+        u = (i + 0.5) / cords
+        x, y, z = valance_hem(u, half, base)
+        drop = length * rnd.uniform(0.86, 1.14)
+        tilt = math.radians(rnd.uniform(-7.0, 7.0))
+        sway = math.radians(rnd.uniform(2.0, 9.0))
+        tipx = x + drop * math.sin(tilt)
+        tipy = y + drop * math.sin(sway)
+        tipz = z - drop * math.cos(tilt)
+        n = len(verts)
+        for k in range(5):
+            a = 2 * math.pi * k / 5
+            verts.append((x + radius * math.cos(a), y + radius * math.sin(a), z))
+        verts.append((tipx, tipy, tipz))
+        for k in range(5):
+            faces.append((n + k, n + (k + 1) % 5, n + 5))
+
+    mesh = bpy.data.meshes.new("Fringe")
+    mesh.from_pydata(verts, [], faces)
+    mesh.validate()
+    mesh.update()
+    for poly in mesh.polygons:
+        poly.use_smooth = True
+    obj = bpy.data.objects.new("Fringe", mesh)
+    bpy.context.collection.objects.link(obj)
+
+    mod = obj.modifiers.new("Follow", "SURFACE_DEFORM")
+    mod.target = valance
+    try:
+        with bpy.context.temp_override(object=obj, active_object=obj,
+                                       selected_objects=[obj]):
+            bpy.ops.object.surfacedeform_bind(modifier="Follow")
+    except Exception as exc:
+        print(f"[curtain] fringe bind 失敗、静止のまま続行: {exc}")
+    return obj
+
+
+def make_tassels(valance, args, length=0.40):
+    """波形の谷ごとに下がる房飾り。
+
+    谷の継ぎ目は sin の折り返しで微分が不連続になり、どうしても角が出る。
+    実物はそこに必ず房を下げて隠してある。
+    """
+    half = PANEL_W - OVERLAP + VAL_MARGIN
+    base = TOP_Z + 0.32 - VAL_H
+    rnd = random.Random(99)
+    verts, faces = [], []
+
+    for s_i in range(VAL_SCALLOPS + 1):
+        u = s_i / VAL_SCALLOPS
+        u = min(max(u, 0.002), 0.998)
+        x, y, z = valance_hem(u, half, base)
+        head_r, head_h = 0.058, 0.095
+        n0 = len(verts)
+        # 房の頭。潰した球の代わりに、輪を 3 段積む
+        rings = ((0.55, 0.0), (1.0, -head_h * 0.45), (0.42, -head_h))
+        for rr, dz in rings:
+            for k in range(10):
+                a = 2 * math.pi * k / 10
+                verts.append(
+                    (x + head_r * rr * math.cos(a),
+                     y + head_r * rr * math.sin(a), z + dz)
+                )
+        for r in range(2):
+            for k in range(10):
+                a0 = n0 + r * 10 + k
+                a1 = n0 + r * 10 + (k + 1) % 10
+                faces.append((a0, a1, a1 + 10, a0 + 10))
+        # 房のスカート
+        skirt_top = z - head_h
+        for j in range(26):
+            a = 2 * math.pi * j / 26
+            rr = head_r * 0.80
+            sx = x + rr * math.cos(a)
+            sy = y + rr * math.sin(a)
+            drop = length * rnd.uniform(0.82, 1.0)
+            m = len(verts)
+            verts.append((sx, sy, skirt_top))
+            verts.append((sx * 1.02, sy * 1.02, skirt_top - drop * 0.55))
+            verts.append((sx * 0.96, sy * 0.96, skirt_top - drop))
+            faces.append((m, m + 1, m + 2, m))
+    mesh = bpy.data.meshes.new("Tassels")
+    mesh.from_pydata(verts, [], faces)
+    mesh.validate()
+    mesh.update()
+    for poly in mesh.polygons:
+        poly.use_smooth = True
+    obj = bpy.data.objects.new("Tassels", mesh)
+    bpy.context.collection.objects.link(obj)
+
+    mod = obj.modifiers.new("Follow", "SURFACE_DEFORM")
+    mod.target = valance
+    try:
+        with bpy.context.temp_override(object=obj, active_object=obj,
+                                       selected_objects=[obj]):
+            bpy.ops.object.surfacedeform_bind(modifier="Follow")
+    except Exception as exc:
+        print(f"[curtain] tassel bind 失敗、静止のまま続行: {exc}")
+    return obj
+
+
 def make_valance(args) -> bpy.types.Object:
     """上部の飾り幕。裾が波打ち、幕より手前に垂れる。
 
@@ -459,7 +657,7 @@ def make_velvet(dim_x=PANEL_W, dim_z=PANEL_H, name="Velvet"):
     S["Specular IOR Level"].default_value = 0.06
     S["Sheen Weight"].default_value = 1.0
     S["Sheen Roughness"].default_value = 0.80
-    S["Sheen Tint"].default_value = (1.0, 0.078, 0.105, 1.0)
+    S["Sheen Tint"].default_value = (1.0, LOOK["sheen_gb"] * 0.74, LOOK["sheen_gb"], 1.0)
     return mat
 
 
@@ -520,7 +718,7 @@ def setup_scene(args):
     # Standard は飛ぶ。光源を足すたびに赤チャンネルが飽和して、
     # しわの陰影がまるごと潰れるので、露出でまとめて合わせる。
     # 目安: 不透明部の中央値が (135, 24, 24) あたり、R の飽和が 0%。
-    scene.view_settings.exposure = -1.25
+    scene.view_settings.exposure = LOOK["exposure"]
 
     # EEVEE だとしわの谷に遮蔽が出ず、折り重なった部分が沈まない。
     # ワールド が黒でフィルムも透明なので、スクリーン空間の反射も拾うものがない。
@@ -591,31 +789,32 @@ def setup_scene(args):
     # これ以上上げると赤チャンネルが飽和して階調が潰れる。
     add_area(
         "Key", (-5.2, -6.0, 7.4), (-0.6, 0.0, 2.6),
-        2340, (1.00, 0.97, 0.95), 4.0,
+        LOOK["key"], (1.00, 0.97, 0.95), LOOK["key_size"],
     )
     add_area(
         "Fill", (5.6, -5.4, 3.2), (0.8, 0.0, 2.2),
-        630, (1.00, 0.90, 0.88), 5.0,
+        LOOK["fill"], (1.00, 0.90, 0.88), 5.0,
     )
     add_area(
         "Foot", (0.0, -2.6, -1.2), (0.0, 0.0, 1.6),
-        836, (1.00, 0.44, 0.34), 8.0,
+        LOOK["foot"], (1.00, 0.44, 0.34), 8.0,
     )
     # 横から浅く舐めるスポット。ひだの肩でパイルが照る。
     # 面光源だけだと velvet がただの赤い面になるので、これだけ足す。
     add_spot(
         "RakeL", (-7.8, -1.6, 3.0), (-0.3, 0.0, 2.4),
-        520, (1.00, 0.84, 0.80), 30, blend=0.75, soft=0.35,
+        LOOK["rake"], (1.00, 0.84, 0.80), 30, blend=0.75, soft=0.10,
     )
     add_spot(
         "RakeR", (7.8, -1.6, 2.4), (0.3, 0.0, 2.0),
-        430, (1.00, 0.84, 0.80), 30, blend=0.75, soft=0.35,
+        LOOK["rake"] * 0.83, (1.00, 0.84, 0.80), 30, blend=0.75, soft=0.10,
     )
     return scene
 
 
 def main():
     args = parse_args(sys.argv)
+    apply_overrides(args)
     clear_scene()
     scene = setup_scene(args)
 
@@ -626,7 +825,12 @@ def main():
         val_mat = make_velvet(
             2 * (PANEL_W - OVERLAP + VAL_MARGIN), VAL_H + VAL_DEPTH, "VelvetValance"
         )
-        make_valance(args).data.materials.append(val_mat)
+        valance = make_valance(args)
+        valance.data.materials.append(val_mat)
+        if not args.no_trim:
+            gold = make_gold()
+            make_fringe(valance, args).data.materials.append(gold)
+            make_tassels(valance, args).data.materials.append(gold)
 
     out = os.path.abspath(args.out)
     os.makedirs(out, exist_ok=True)
