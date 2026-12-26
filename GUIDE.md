@@ -4,6 +4,70 @@ DaVinci Resolve 用の映像素材 38 本。社交ダンスの発表会やパー
 
 このファイルは使う人向け。作りの話は `README.md` に書いてある。
 
+## 収録物の一覧
+
+39 本。番号は Effects ライブラリでの並び順。
+
+### Titles（文字が主役）
+
+| 番号 | 名前 | 内容 |
+|---|---|---|
+| 01 | Sprig | 中央・大。左右に小枝が開く |
+| 02 | Sprig Lower Third | 左下・小。罫線と小枝 |
+| 03 | Vine Divider | 中央・大。2 行の間に罫線と花 |
+| 04 | Vine Divider Corner | 右下・小。罫線と小枝 |
+| 05 | Wreath | 中央・大。冠の中に 2 行 |
+| 50 | Name Simple | 名前テロップ。罫線と 2 行 |
+| 51 | Name Couple | 名前テロップ。2 名を 1 枚で |
+| 52 | Name Plate | 名前テロップ。半透明の帯付き |
+| 53 | Name Script | 名前テロップ。氏名が筆記体 |
+| 70 | Cinematic Center | 中央に 2 行、下にヘアライン |
+| 71 | Cinematic Subtitle | 主題を大きく、下に日付と会場 |
+| 72 | Cinematic Bars | 上下に黒帯 |
+| 75 | Lyric Line | 文字が順に現れる。歌詞に |
+| 80 | Credit Roll | エンドロール |
+| 90 | Chapter Divider | 章扉 |
+| 91 | Dance Badge | 隅に種目名のバッジ |
+
+01〜05 は **Motif** で月桂樹・チューリップ・桜・薔薇・蔦を切り替える。
+
+### Generators（重ねるもの・ロゴ）
+
+| 番号 | 名前 | 内容 |
+|---|---|---|
+| 10 | Curtain Reveal | 赤い幕が開く（Fusion 版） |
+| 20 | Gold Sparkle | 金のきらきら |
+| 21 | White Bubbles | 白いシャボン玉 |
+| 22 | Gold Bokeh | 玉ボケ |
+| 23 | Falling Petals | 舞い落ちる花びら |
+| 25 | Backdrop | 不透明な地。下に敷く |
+| 30 | Logo Veil | 霞から像を結ぶ |
+| 31 | Logo Shine | 金の光が横切る |
+| 32 | Logo Laurel | 左右に小枝が開く |
+| 35 | Logo Pop | キレよく拡大して着地 |
+| 36 | Logo Slide | 横からすべる |
+| 40 | Logo Cinematic | 暗がりから立ち上がる |
+| 41 | Logo Street | 色収差が寄り集まる |
+| 42 | Logo Reveal | 光が横切って現す |
+| 45 | Logo Neon | 暖かいネオンの縁 |
+| 46 | Logo Disco | 紫の円盤と虹色の光漏れ |
+| 47 | Logo Beat | 拍に合わせて脈打つ |
+| 48 | Logo Slice | 横に切れてずれ、揃う |
+| 49 | Logo Bug | 隅に小さく出し続ける |
+| 60 | Photo Slide | 写真がゆっくり寄る |
+
+### Transitions（継ぎ目）
+
+| 番号 | 名前 | 内容 |
+|---|---|---|
+| 65 | Soft Dissolve | 中間で弱く滲む |
+| 66 | Cross Zoom | わずかに寄りながら |
+| 67 | Light Sweep | 金の光が横切る |
+
+### クリップ
+
+`curtain_open_1080.mov` — 3D の布シミュレーションで作った赤い幕。アルファ付き ProRes 4444。
+
 ## 入れる
 
 `Elegant Dance.drfx` をダブルクリックすると Resolve が開き、インストールするか聞いてくる。入れたら Resolve を再起動する。
