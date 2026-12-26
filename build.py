@@ -766,7 +766,7 @@ def name_couple():
     """
     t = Template("ElegantNameCouple")
     _lt_ctrl(t, width=0.42, couple=True)
-    # 区切りは文字で置かない。Playfair Display に ◆ がなく豆腐になる。
+    # 区切りは文字で置かない。セリフ体に ◆ がなく豆腐になる。
     # フォントを替えてもユーザーが差し替えたときに同じ問題が出るので、
     # 図形で描く。
     nm, sb = add_lt_text(t, name="Akira            Seiko", sub="Waltz")

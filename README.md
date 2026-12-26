@@ -96,10 +96,10 @@ SNS 向けの縦型でもそのまま使える。シェイプ座標はフレー�
 | Pillow | `tools/preview_motifs.py` でモチーフの形を確認するときだけ必要 |
 | OS | macOS で確認（Apple Silicon）。テンプレート自体は OS 非依存だが、`build.py` の既定の配置先は macOS のパス |
 | Python | 3.9 以降。`build.py` は標準ライブラリのみで動く |
-| フォント | Snell Roundhand（筆記体）と Playfair Display（セリフ体）。未インストールだと Text+ がレンダーに失敗して何も出ない。Inspector でインストール済みのフォントに変えれば使える |
+| フォント | Snell Roundhand（筆記体）と Didot（セリフ体）。どちらも macOS 標準なので追加の導入は要らない。Inspector で別のフォントに変えてもよい |
 | 想定フレームサイズ | 16:9。Shape 座標がフレーム幅基準のため、他のアスペクトでは装飾の縦位置がずれる |
 
-Snell Roundhand は macOS に標準で入っている。Playfair Display は Google Fonts から入手できる。
+どちらも macOS に標準で入っている。既定を標準フォントにしたのは、買った人が何も入れずに使えるようにするため。Playfair Display のような Google Fonts に替えると印象が変わる。
 
 ## インストール
 
@@ -142,7 +142,7 @@ Resolve はテンプレートの追加をホットリロードするので、置
 | 04 Vine Divider Corner | 画面右下・小 | 罫線と小枝（左右反転） |
 | 05 Wreath | 画面中央・大 | 冠の中に 2 行を収める |
 
-既定の文字は上段が筆記体（Snell Roundhand）で `Shall We Dance?`、下段がメインタイトル（Playfair Display）で `The Dance Party`。
+既定の文字は上段が筆記体（Snell Roundhand）で `Shall We Dance?`、下段がメインタイトル（Didot）で `The Dance Party`。
 
 ## 重ねるエフェクト
 

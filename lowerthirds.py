@@ -116,9 +116,9 @@ def add_lt_text(t, *, ctrl="Ctrl", name=SAMPLE_NAME, sub=SAMPLE_SUB,
         )
         return nm
 
-    nm = text("NameText", name, name_size, "Playfair Display", "Regular",
+    nm = text("NameText", name, name_size, "Didot", "Regular",
               y_name, 0, pos)
-    sb = text("SubText", sub, sub_size, "Playfair Display", "Regular",
+    sb = text("SubText", sub, sub_size, "Didot", "Regular",
               y_sub, 1, (pos[0], pos[1] + 120))
 
     # 出るときだけ、ごく短く上へ。止まったあとは完全に静止させる

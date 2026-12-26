@@ -206,7 +206,7 @@ def add_two_line_text(
     main_text="The Dance Party",
     script_font="Snell Roundhand",
     script_style="Regular",
-    main_font="Playfair Display",
+    main_font="Didot",
     main_style="Regular",
     script_size=0.050,
     main_size=0.085,

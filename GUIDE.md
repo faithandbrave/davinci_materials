@@ -89,11 +89,9 @@ Effects ライブラリの 3 か所に **Elegant Dance** として並ぶ。
 
 ### フォント
 
-**Snell Roundhand**（macOS 標準）と **Playfair Display**（Google Fonts）を使う。入っていないと文字が出ない。Playfair Display は <https://fonts.google.com/specimen/Playfair+Display> から入れる。
+**Snell Roundhand**（筆記体）と **Didot**（セリフ体）を使う。どちらも macOS に標準で入っているので、何も入れなくてよい。
 
-入れたあとは Resolve を再起動すること。起動中に入れたフォントは一覧に出ない。
-
-別の書体にしたいときは、Inspector の Font を変えればよい。
+別の書体にしたいときは Inspector の Font を変える。**Playfair Display**（<https://fonts.google.com/specimen/Playfair+Display>）に替えると、やや現代的な印象になる。フォントを新しく入れたあとは Resolve を再起動すること。起動中に入れたものは一覧に出ない。
 
 ## 重ねられるもの・単体で使うもの
 

@@ -83,7 +83,7 @@ def add_cine_text(t, *, ctrl="Ctrl", title=SAMPLE_TITLE, sub=SAMPLE_SUB,
             {
                 **generator_image_tab(),
                 "StyledText": I(body),
-                "Font": I("Playfair Display"),
+                "Font": I("Didot"),
                 "Style": I("Regular"),
                 "Size": I(size),
                 "CharacterSpacingClone": I(expr=f"{ctrl}.Tracking*{track}"),

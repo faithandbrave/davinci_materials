@@ -78,7 +78,7 @@ def add_credit_roll(t, *, ctrl="Ctrl", body=SAMPLE_CREDITS, size=0.030,
         {
             **generator_image_tab(),
             "StyledText": I(body),
-            "Font": I("Playfair Display"),
+            "Font": I("Didot"),
             "Style": I("Regular"),
             "Size": I(size),
             "LineSpacing": I(expr=f"{ctrl}.LineHeight"),
@@ -220,7 +220,7 @@ def add_chapter_text(t, *, ctrl="Ctrl", main="第 2 部", sub="PART TWO",
     r, g, b = WARM_WHITE
     for nm, body, size, ypos, stage, font, track in (
         ("ChapMain", main, 0.068, 0.530, 0, "Hiragino Mincho ProN", 1.4),
-        ("ChapSub", sub, 0.020, 0.432, 1, "Playfair Display", 1.6),
+        ("ChapSub", sub, 0.020, 0.432, 1, "Didot", 1.6),
     ):
         t.tool(
             nm,
@@ -265,7 +265,7 @@ def add_badge(t, *, ctrl="Ctrl", label="WALTZ", pos=(-1200, 0)):
         {
             **generator_image_tab(),
             "StyledText": I(label),
-            "Font": I("Playfair Display"),
+            "Font": I("Didot"),
             "Style": I("Regular"),
             "Size": I(expr=f"0.022*{ctrl}.BadgeSize"),
             # 隅に置くので、左寄せ・右寄せを Corner に合わせる。

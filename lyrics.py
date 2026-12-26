@@ -104,7 +104,7 @@ def add_lyric_text(t, *, ctrl="Ctrl", text=SAMPLE_LYRIC, size=0.080,
         {
             **generator_image_tab(),
             "StyledText": I(op="LyricFollower", src="StyledText"),
-            "Font": I("Playfair Display"),
+            "Font": I("Didot"),
             "Style": I("Regular"),
             "Size": I(size),
             "CharacterSpacingClone": I(expr=f"{ctrl}.Tracking"),
