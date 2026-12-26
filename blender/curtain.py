@@ -42,6 +42,7 @@ def parse_args(argv):
     p.add_argument("--subdiv-z", type=int, default=60)
     p.add_argument("--pleats", type=int, default=9)
     p.add_argument("--still", type=int, default=0, help="この 1 フレームだけ書き出す")
+    p.add_argument("--no-valance", action="store_true")
     p.add_argument("--save-blend", default="")
     return p.parse_args(argv)
 
@@ -52,10 +53,32 @@ PANEL_W = 3.9  # 1 枚の幅
 PANEL_H = 5.3  # 丈。画面下端より下まで垂らす
 TOP_Z = 5.05  # 吊り元の高さ。画面上端より上に出して、吊り元を見せない
 OVERLAP = 0.12  # 左右が中央で重なる量
-PLEAT_AMP = 0.105  # 吊った状態のひだの深さ
+PLEAT_AMP = 0.165  # 吊った状態のひだの深さ
 GATHER = 0.16  # 開ききったとき、幅が何倍まで縮むか
 PULL_OUT = 0.55  # 寄せた束を画面の外へさらに逃がす量
 GATHER_AMP = 3.4  # 寄せたときのひだの深さの倍率
+
+# 上部の飾り幕
+VAL_H = 1.30  # 丈
+VAL_DEPTH = 0.46  # 裾の波の深さ
+VAL_SCALLOPS = 7  # 波の数
+VAL_PLEATS = 15  # ひだの数
+VAL_PLEAT_AMP = 0.115
+VAL_Y = -0.46  # 幕より手前に出す（カメラは -Y 側）
+VAL_MARGIN = 0.40  # 左右に広げる量
+
+#: 開き方の抑揚。(進行 0..1, シェイプキーの値)。
+#: いったん内へ引き締めてから一気に開き、行き過ぎてから収まる。
+#: 等速に近い動きだと、尺の取れた高級な素材に見えない。
+OPEN_CURVE = (
+    (0.00, 0.000),
+    (0.08, -0.050),
+    (0.23, 0.175),
+    (0.46, 0.860),
+    (0.60, 1.070),
+    (0.78, 0.972),
+    (1.00, 1.000),
+)
 
 
 def pleat_depth(u: float, v: float, pleats: int) -> float:
@@ -133,14 +156,14 @@ def make_panel(name: str, side: int, args) -> bpy.types.Object:
 
     start = args.settle
     end = args.frames - 22
-    key.value = 0.0
-    key.keyframe_insert("value", frame=start)
-    key.value = 1.0
-    key.keyframe_insert("value", frame=end)
+    for t, value in OPEN_CURVE:
+        key.value = value
+        key.keyframe_insert("value", frame=round(start + (end - start) * t))
     for fc in action_fcurves(obj.data.shape_keys.animation_data.action):
         for kp in fc.keyframe_points:
             kp.interpolation = "BEZIER"
-            kp.easing = "EASE_IN_OUT"
+            kp.handle_left_type = "AUTO_CLAMPED"
+            kp.handle_right_type = "AUTO_CLAMPED"
 
     mod = obj.modifiers.new("Cloth", "CLOTH")
     s = mod.settings
@@ -150,7 +173,7 @@ def make_panel(name: str, side: int, args) -> bpy.types.Object:
     s.compression_stiffness = 14
     s.shear_stiffness = 6
     s.bending_stiffness = 2.2
-    s.air_damping = 1.3
+    s.air_damping = 1.0
     s.vertex_group_mass = "pin"
     s.pin_stiffness = 1.0
     col = mod.collision_settings
@@ -163,6 +186,63 @@ def make_panel(name: str, side: int, args) -> bpy.types.Object:
 
     obj.modifiers.new("Smooth", "SUBSURF").levels = 0
     obj.modifiers["Smooth"].render_levels = 1
+
+    for poly in mesh.polygons:
+        poly.use_smooth = True
+    return obj
+
+
+def make_valance(args) -> bpy.types.Object:
+    """上部の飾り幕。裾が波打ち、幕より手前に垂れる。
+
+    参考にした劇場の幕は、左右の幕のほかに上にも幕がかかっている。
+    こちらは開かないので、吊ってなじませるだけ。
+    """
+    nx, nz = 150, 26
+    half = PANEL_W - OVERLAP + VAL_MARGIN
+    top = TOP_Z + 0.32
+    base = top - VAL_H
+
+    verts, faces = [], []
+    for iz in range(nz + 1):
+        v = iz / nz
+        for ix in range(nx + 1):
+            u = ix / nx
+            x = -half + 2 * half * u
+            frac = (u * VAL_SCALLOPS) % 1.0
+            bottom = base - VAL_DEPTH * math.sin(math.pi * frac)
+            z = top + (bottom - top) * v
+            y = VAL_Y + VAL_PLEAT_AMP * math.sin(2 * math.pi * VAL_PLEATS * u) * (
+                0.3 + 0.7 * v
+            )
+            verts.append((x, y, z))
+    for iz in range(nz):
+        for ix in range(nx):
+            a = iz * (nx + 1) + ix
+            faces.append((a, a + 1, a + nx + 2, a + nx + 1))
+
+    mesh = bpy.data.meshes.new("Valance")
+    mesh.from_pydata(verts, [], faces)
+    mesh.validate()
+    mesh.update()
+    obj = bpy.data.objects.new("Valance", mesh)
+    bpy.context.collection.objects.link(obj)
+
+    obj.vertex_groups.new(name="pin").add(list(range(nx + 1)), 1.0, "REPLACE")
+    mod = obj.modifiers.new("Cloth", "CLOTH")
+    s = mod.settings
+    s.quality = 6
+    s.mass = 0.35
+    s.tension_stiffness = 18
+    s.compression_stiffness = 18
+    s.shear_stiffness = 8
+    s.bending_stiffness = 3.0
+    s.air_damping = 2.0
+    s.vertex_group_mass = "pin"
+    s.pin_stiffness = 1.0
+    mod.collision_settings.use_self_collision = False
+    mod.point_cache.frame_start = 1
+    mod.point_cache.frame_end = args.frames
 
     for poly in mesh.polygons:
         poly.use_smooth = True
@@ -185,12 +265,16 @@ def make_velvet() -> bpy.types.Material:
             sockets[name].default_value = value
 
     # ビロードは拡散をほとんど返さない。見えている赤はほぼ sheen の反射。
-    put("Base Color", (0.042, 0.0022, 0.0030, 1.0))
-    put("Roughness", 0.95)
-    put("Specular IOR Level", 0.18)
+    # 映画祭のレッドカーペットの緋色。暗い臙脂だと重くなりすぎる。
+    # 映画祭のレッドカーペットの緋色。
+    # 地色を上げて明るくすると、しわの陰影が飛んで塗った板に見える。
+    # 地色は抑えたまま、光量で緋色まで持ち上げる。
+    put("Base Color", (0.082, 0.0050, 0.0072, 1.0))
+    put("Roughness", 0.93)
+    put("Specular IOR Level", 0.10)
     put("Sheen Weight", 1.0)
-    put("Sheen Roughness", 0.22)
-    put("Sheen Tint", (1.0, 0.16, 0.14, 1.0))
+    put("Sheen Roughness", 0.33)
+    put("Sheen Tint", (1.0, 0.25, 0.19, 1.0))
     return mat
 
 
@@ -228,6 +312,17 @@ def setup_scene(args):
         if hasattr(scene.eevee, "use_raytracing"):
             scene.eevee.use_raytracing = True
 
+    # ワールドの環境光を消す。既定の灰色のままだと、ひだの谷まで
+    # 均一に照らされて、布が波板のように平たく見える。
+    world = bpy.data.worlds.new("Dark")
+    world.use_nodes = True
+    for node in world.node_tree.nodes:
+        if node.bl_idname == "ShaderNodeBackground":
+            sockets = {sk.identifier: sk for sk in node.inputs}
+            sockets["Color"].default_value = (0, 0, 0, 1)
+            sockets["Strength"].default_value = 0.0
+    scene.world = world
+
     scene.render.image_settings.file_format = "PNG"
     scene.render.image_settings.color_mode = "RGBA"
     scene.render.image_settings.color_depth = "8"
@@ -245,19 +340,21 @@ def setup_scene(args):
     scene.camera = cam
 
     # 前上方からの主光源
+    # しわに陰を付けるため、正面ではなく斜め上から当てる
     add_light(
-        "Key", (-1.8, -6.5, 6.2), (math.radians(52), 0, math.radians(-14)),
-        1500, (1.0, 0.93, 0.86), 4.5,
+        "Key", (-5.2, -6.0, 7.4), (math.radians(46), 0, math.radians(-38)),
+        5200, (1.0, 0.95, 0.90), 4.0,
     )
     # 反対側からの弱い補助光
+    # 反対側からの弱い補助光。谷を完全に潰さない程度に
     add_light(
-        "Fill", (3.4, -6.0, 3.4), (math.radians(74), 0, math.radians(26)),
-        380, (1.0, 0.88, 0.82), 6.0,
+        "Fill", (5.6, -5.4, 3.2), (math.radians(80), 0, math.radians(52)),
+        1500, (1.0, 0.86, 0.80), 5.0,
     )
     # フットライト。足元から暖かく照らす
     add_light(
         "Foot", (0.0, -2.6, -1.2), (math.radians(-58), 0, 0),
-        950, (1.0, 0.62, 0.34), 8.0,
+        2200, (1.0, 0.58, 0.30), 8.0,
     )
     return scene
 
@@ -271,6 +368,8 @@ def main():
     for name, side in (("CurtainL", -1), ("CurtainR", 1)):
         obj = make_panel(name, side, args)
         obj.data.materials.append(velvet)
+    if not args.no_valance:
+        make_valance(args).data.materials.append(velvet)
 
     out = os.path.abspath(args.out)
     os.makedirs(out, exist_ok=True)

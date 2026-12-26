@@ -349,9 +349,9 @@ def curtain_reveal():
             "BgGreen": uc_slider_clamped("", 0.0, 0, 1),
             "BgBlue": uc_slider_clamped("", 0.0, 0, 1),
             "BgAlpha": uc_slider_clamped("Background Opacity", 1.0, 0, 1),
-            "CurtainRed": uc_slider_clamped("Curtain Color", 0.46, 0, 1),
-            "CurtainGreen": uc_slider_clamped("", 0.035, 0, 1),
-            "CurtainBlue": uc_slider_clamped("", 0.042, 0, 1),
+            "CurtainRed": uc_slider_clamped("Curtain Color", 0.62, 0, 1),
+            "CurtainGreen": uc_slider_clamped("", 0.052, 0, 1),
+            "CurtainBlue": uc_slider_clamped("", 0.060, 0, 1),
             "FoldScale": uc_slider("Fold Density", 15, 2, 40),
             "ShowValance": uc_check("Show Valance", 1),
             "SparkAmount": uc_slider_clamped("Sparkle Amount", 0.85, 0, 1),
@@ -364,9 +364,9 @@ def curtain_reveal():
         "BgGreen": I(0.0),
         "BgBlue": I(0.0),
         "BgAlpha": I(1.0),
-        "CurtainRed": I(0.46),
-        "CurtainGreen": I(0.035),
-        "CurtainBlue": I(0.042),
+        "CurtainRed": I(0.62),
+        "CurtainGreen": I(0.052),
+        "CurtainBlue": I(0.060),
         "FoldScale": I(15),
         "ShowValance": I(1),
         "SparkAmount": I(0.85),
@@ -410,9 +410,9 @@ def curtain_reveal():
     expose_text_controls(t, "Ctrl")
     t.expose("Ctrl", "ShowTitle", "Show Title", default=1)
     t.expose("Ctrl", "HdrOrn", "Curtain")
-    t.expose("Ctrl", "CurtainRed", "Curtain Color", group=31, default=0.46)
-    t.expose("Ctrl", "CurtainGreen", group=31, default=0.035)
-    t.expose("Ctrl", "CurtainBlue", group=31, default=0.042)
+    t.expose("Ctrl", "CurtainRed", "Curtain Color", group=31, default=0.62)
+    t.expose("Ctrl", "CurtainGreen", group=31, default=0.052)
+    t.expose("Ctrl", "CurtainBlue", group=31, default=0.060)
     t.expose("Ctrl", "FoldScale", "Fold Density", default=15)
     t.expose("Ctrl", "ShowValance", "Show Valance", default=1)
     t.expose("Ctrl", "BgRed", "Background Color", group=33, default=0.0)
