@@ -201,3 +201,70 @@ def finish_cine(t, layers, *, bars=False, **kw):
     add_canvas(t)
     add_output(t, stack(t, layers))
     expose_cine(t, bars=bars, **kw)
+
+
+SAMPLE_STUDIO = "ARTHUR MURRAY"
+SAMPLE_CTA = "体験レッスン受付中"
+SAMPLE_CONTACT = "arthurmurraytokyo.com   03-0000-0000"
+
+
+def add_contact_text(t, *, ctrl="Ctrl", studio=SAMPLE_STUDIO,
+                     cta=SAMPLE_CTA, contact=SAMPLE_CONTACT,
+                     pos=(-1200, 0)):
+    """3 行。教室名（大）、誘い文句（中・日本語）、連絡先（小）。
+
+    70〜72 は 2 行しか入らず、連絡先を入れる型が無かった。教室の PV は
+    最後に必ず連絡先が要るので、そこだけ別の素材を使うことになっていた。
+
+    誘い文句は日本語になることが多いので、ここだけ明朝にする。
+    セリフ体のままだと日本語が出ない。
+    """
+    r, g, b = WARM_WHITE
+    rows = (
+        ("ContactStudio", studio, 0.062, 0.600, 0, 1.0, font("serif"), 0),
+        ("ContactCta", cta, 0.026, 0.480, 1, 1.15, font("jp"), 120),
+        # 連絡先は実機で見たら小さすぎて読めなかった。PV を見た人が
+        # 問い合わせるための行なので、読めないと意味がない
+        ("ContactInfo", contact, 0.025, 0.390, 2, 1.20, font("serif"), 240),
+    )
+    for nm, body, size, ypos, stage, track, fnt, off in rows:
+        t.tool(
+            nm,
+            "TextPlus",
+            {
+                **generator_image_tab(),
+                "StyledText": I(body),
+                "Font": I(fnt[0]),
+                "Style": I(fnt[1]),
+                "Size": I(size),
+                "CharacterSpacingClone": I(expr=f"{ctrl}.Tracking*{track}"),
+                "Red1": I(r), "Green1": I(g), "Blue1": I(b),
+                "Alpha1": I(expr=f"{ctrl}.A{stage}*{ctrl}.B{stage}"),
+                **text_shadow(),
+                "Center": I(expr=f"Point(0.5, {ypos})"),
+            },
+            pos=(pos[0], pos[1] + off),
+        )
+    t.tool(
+        "ContactStack1",
+        "Merge",
+        {"Background": I(op="ContactStudio"), "Foreground": I(op="ContactCta")},
+        pos=(pos[0] + 130, pos[1]),
+    )
+    t.tool(
+        "ContactStack2",
+        "Merge",
+        {"Background": I(op="ContactStack1"),
+         "Foreground": I(op="ContactInfo")},
+        pos=(pos[0] + 240, pos[1]),
+    )
+    t.tool(
+        "ContactXf",
+        "Transform",
+        {
+            "Input": I(op="ContactStack2"),
+            "Size": I(expr=f"1+({ctrl}.ScaleIn-1)*(1-{ctrl}.A0)"),
+        },
+        pos=(pos[0] + 350, pos[1]),
+    )
+    return "ContactXf"

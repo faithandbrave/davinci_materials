@@ -43,6 +43,7 @@ from credits import (
     credit_controls,
 )
 from cinematic import (
+    add_contact_text,
     add_cine_bars,
     add_cine_rule,
     add_cine_text,
@@ -841,6 +842,17 @@ def cine_subtitle():
     return "71 Cinematic Subtitle", t.render()
 
 
+def cine_contact():
+    """教室名・誘い文句・連絡先の 3 行。PV の締めに。"""
+    t = Template("ElegantCineContact")
+    _cine_ctrl(t, tracking=2.0)
+    txt = add_contact_text(t)
+    rule = add_cine_rule(t, y=0.548)
+    finish_cine(t, [(txt, None), (rule, "Ctrl.E2*Ctrl.ShowRule")],
+                tracking=2.0)
+    return "73 Contact Card", t.render()
+
+
 def cine_bars():
     """上下の黒帯が入り、そのなかに文字。帯は高さ 0 で消せる。"""
     t = Template("ElegantCineBars")
@@ -1285,6 +1297,7 @@ BUILDERS = [
     name_script,
     cine_center,
     cine_subtitle,
+    cine_contact,
     cine_bars,
     credit_roll,
     chapter_divider,

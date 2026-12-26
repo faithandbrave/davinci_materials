@@ -24,6 +24,7 @@ DaVinci Resolve 用の映像素材 38 本。社交ダンスの発表会やパー
 | 70 | Cinematic Center | 中央に 2 行、下にヘアライン |
 | 71 | Cinematic Subtitle | 主題を大きく、下に日付と会場 |
 | 72 | Cinematic Bars | 上下に黒帯 |
+| 73 | Contact Card | 教室名・誘い文句・連絡先の 3 行。PV の締めに |
 | 75 | Lyric Line | 文字が順に現れる。歌詞に |
 | 80 | Credit Roll | エンドロール |
 | 90 | Chapter Divider | 章扉 |
