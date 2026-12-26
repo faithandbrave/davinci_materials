@@ -192,24 +192,30 @@ def logo_controls(*, size=0.6, color=SOFT_GOLD, shadow=0.35):
     return controls, inputs
 
 
-def expose_logo(t, ctrl="Ctrl", *, label="Logo", accent=True):
+def expose_logo(t, ctrl="Ctrl", *, label="Logo", accent=True,
+                accent_color=True, size=0.6, shadow=0.35,
+                in_pct=30, out_pct=20):
     t.expose(ctrl, "HdrText", label)
     t.expose("Logo", "Clip", "Logo Image")
-    t.expose(ctrl, "LogoSize", "Logo Size", default=0.6)
+    t.expose(ctrl, "LogoSize", "Logo Size", default=size)
     t.expose(ctrl, "OffsetX", "Offset X", default=0.0)
     t.expose(ctrl, "OffsetY", "Offset Y", default=0.0)
-    t.expose(ctrl, "Shadow", "Shadow", default=0.35)
+    t.expose(ctrl, "Shadow", "Shadow", default=shadow)
     if accent:
         t.expose(ctrl, "HdrOrn", "Accent")
         t.expose(ctrl, "ShowAccent", "Show Accent", default=1)
-        t.expose(ctrl, "AccentRed", "Accent Color", group=51, default=SOFT_GOLD[0])
-        t.expose(ctrl, "AccentGreen", group=51, default=SOFT_GOLD[1])
-        t.expose(ctrl, "AccentBlue", group=51, default=SOFT_GOLD[2])
+        # 色を使わないアクセント（光の筋、モチーフの小枝）もあるので、
+        # 使うテンプレートだけに出す。動かないスライダーは出さない。
+        if accent_color:
+            t.expose(ctrl, "AccentRed", "Accent Color", group=51,
+                     default=SOFT_GOLD[0])
+            t.expose(ctrl, "AccentGreen", group=51, default=SOFT_GOLD[1])
+            t.expose(ctrl, "AccentBlue", group=51, default=SOFT_GOLD[2])
     t.expose(ctrl, "HdrAnim", "Animation")
     t.expose(ctrl, "InEnable", "In Animation", default=1)
-    t.expose(ctrl, "InPct", "In Duration (%)", default=30)
+    t.expose(ctrl, "InPct", "In Duration (%)", default=in_pct)
     t.expose(ctrl, "OutEnable", "Out Animation", default=1)
-    t.expose(ctrl, "OutPct", "Out Duration (%)", default=20)
+    t.expose(ctrl, "OutPct", "Out Duration (%)", default=out_pct)
 
 
 def _accent(ctrl):
@@ -417,11 +423,11 @@ def add_rays(t, *, ctrl="Ctrl", count=16, stage=1, radius=0.42, pos=(-900, 400))
     return "RayGlow"
 
 
-def finish_logo(t, layers, *, label="Logo", accent=True):
+def finish_logo(t, layers, *, label="Logo", accent=True, **kw):
     add_canvas(t)
     top = stack(t, layers)
     add_output(t, top)
-    expose_logo(t, label=label, accent=accent)
+    expose_logo(t, label=label, accent=accent, **kw)
 
 
 # ------------------------------------------------------ 36 Logo Slide
@@ -601,8 +607,9 @@ def add_photo_frame(t, *, ctrl="Ctrl", pos=(-900, 0)):
         pos=pos,
         Clips=logo_clip(),
     )
-    # 写真は画面を埋めたいので、Letterbox ではなく画面サイズへ伸ばす。
-    # Mode 2 は内側に収める（余白が出る）のではなく外側に合わせる。
+    # Loader の出力は画像そのものの大きさなので、画面の大きさに揃える。
+    # Mode が取れるのは 0 と 1 だけ（0..1 で頭打ち）。出荷テンプレートで
+    # 明示している 26 箇所はすべて 1 なので、ロゴ側と同じく 1 に揃える。
     t.tool(
         "PhotoFit",
         "Letterbox",
@@ -610,7 +617,7 @@ def add_photo_frame(t, *, ctrl="Ctrl", pos=(-900, 0)):
             "Input": I(op="Photo"),
             "Width": I(1920),
             "Height": I(1080),
-            "Mode": I(0),
+            "Mode": I(1),
             "HiQOnly": I(0),
         },
         pos=(pos[0] + 110, pos[1]),
@@ -634,23 +641,6 @@ def add_photo_frame(t, *, ctrl="Ctrl", pos=(-900, 0)):
         pos=(pos[0] + 220, pos[1]),
     )
     return "PhotoXf"
-
-
-def add_photo_border(t, src, *, ctrl="Ctrl", pos=(-400, 200)):
-    """写真のまわりの細い白縁。Border で 0 にすれば消える。"""
-    t.tool(
-        "PhotoBorder",
-        "Rectangle",
-        {
-            "Width": I(expr=f"0.86*{ctrl}.FrameScale"),
-            "Height": I(expr=f"0.86*{ctrl}.FrameScale"),
-            "BorderWidth": I(expr=f"0.004*{ctrl}.Border"),
-            "Solid": I(0),
-            "Level": I(1),
-        },
-        pos=pos,
-    )
-    return "PhotoBorder"
 
 
 def photo_controls(*, zoom=0.05, size=1.0):

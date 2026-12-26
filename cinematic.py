@@ -164,7 +164,9 @@ def add_cine_bars(t, *, ctrl="Ctrl", stage=0, pos=(-1200, 480)):
                          merge="CineBarShapes", pos=(pos[0] + 130, pos[1]))
 
 
-def expose_cine(t, ctrl="Ctrl", *, bars=False):
+def expose_cine(t, ctrl="Ctrl", *, bars=False, tracking=2.6,
+                scale_in=1.03, rule_width=0.26, bars_h=0.09,
+                in_pct=28, out_pct=20):
     t.expose(ctrl, "HdrText", "Title")
     t.expose("CineTitle", "StyledText", "Title")
     t.expose("CineTitle", "Font", "Font", group=11)
@@ -172,27 +174,27 @@ def expose_cine(t, ctrl="Ctrl", *, bars=False):
     t.expose("CineTitle", "Size", "Title Size")
     t.expose("CineSub", "StyledText", "Subtitle")
     t.expose("CineSub", "Size", "Subtitle Size")
-    t.expose(ctrl, "Tracking", "Tracking", default=2.6)
+    t.expose(ctrl, "Tracking", "Tracking", default=tracking)
     t.expose("CineTitle", "Red1", "Text Color", group=13)
     t.expose("CineTitle", "Green1", group=13)
     t.expose("CineTitle", "Blue1", group=13)
     t.expose(ctrl, "HdrOrn", "Look")
-    t.expose(ctrl, "ScaleIn", "Scale In", default=1.03)
+    t.expose(ctrl, "ScaleIn", "Scale In", default=scale_in)
     t.expose(ctrl, "ShowRule", "Show Rule", default=1)
-    t.expose(ctrl, "RuleWidth", "Rule Width", default=0.26)
+    t.expose(ctrl, "RuleWidth", "Rule Width", default=rule_width)
     if bars:
-        t.expose(ctrl, "BarHeight", "Letterbox Bars", default=0.09)
+        t.expose(ctrl, "BarHeight", "Letterbox Bars", default=bars_h)
     t.expose(ctrl, "AccentRed", "Rule Color", group=51, default=SOFT_GOLD[0])
     t.expose(ctrl, "AccentGreen", group=51, default=SOFT_GOLD[1])
     t.expose(ctrl, "AccentBlue", group=51, default=SOFT_GOLD[2])
     t.expose(ctrl, "HdrAnim", "Animation")
     t.expose(ctrl, "InEnable", "In Animation", default=1)
-    t.expose(ctrl, "InPct", "In Duration (%)", default=28)
+    t.expose(ctrl, "InPct", "In Duration (%)", default=in_pct)
     t.expose(ctrl, "OutEnable", "Out Animation", default=1)
-    t.expose(ctrl, "OutPct", "Out Duration (%)", default=20)
+    t.expose(ctrl, "OutPct", "Out Duration (%)", default=out_pct)
 
 
-def finish_cine(t, layers, *, bars=False):
+def finish_cine(t, layers, *, bars=False, **kw):
     add_canvas(t)
     add_output(t, stack(t, layers))
-    expose_cine(t, bars=bars)
+    expose_cine(t, bars=bars, **kw)

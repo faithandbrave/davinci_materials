@@ -191,6 +191,9 @@ def add_lt_plate(t, *, ctrl="Ctrl", stage=2, pos=(-1200, 460)):
 def add_couple_divider(t, *, ctrl="Ctrl", stage=2, pos=(-1200, 620)):
     """カップル 2 名のあいだに置く、小さな菱形の区切り。"""
     g = f"{ctrl}.A{stage}*{ctrl}.B{stage}"
+    # シェイプ座標はフレーム幅が基準。フレーム正規化の Y 差分を
+    # シェイプ Y に直すときは ASPECT で割る（parts.fy と同じ規約）。
+    # 掛けると縦に 3 倍近く伸びて、針のような形になる。
     r = 0.016
     t.tool(
         "Div",
@@ -199,9 +202,9 @@ def add_couple_divider(t, *, ctrl="Ctrl", stage=2, pos=(-1200, 620)):
             "Polyline": I(
                 op=shape_polyline(
                     t, "Div",
-                    [{"X": 0.0, "Y": r * ASPECT, "Linear": True},
+                    [{"X": 0.0, "Y": r / ASPECT, "Linear": True},
                      {"X": r * 0.6, "Y": 0.0, "Linear": True},
-                     {"X": 0.0, "Y": -r * ASPECT, "Linear": True},
+                     {"X": 0.0, "Y": -r / ASPECT, "Linear": True},
                      {"X": -r * 0.6, "Y": 0.0, "Linear": True}],
                     closed=True,
                 ),
@@ -212,8 +215,11 @@ def add_couple_divider(t, *, ctrl="Ctrl", stage=2, pos=(-1200, 620)):
             "Size": I(expr=g),
             # sPolygon の Center はシェイプ座標（画面中央が原点）。
             # 0〜1 のフレーム座標を渡すと画面の外に飛ぶ。
+            # X を 0 にすると画面のど真ん中に残る。文字も罫線も
+            # Side で決まる端を基準にしているので、ここも合わせる。
             "Center": I(
-                expr=f"Point(0, ({ctrl}.PosY+0.047-0.5)/{ASPECT:.6f})"
+                expr=f"Point({side_x(ctrl, -0.325, 0.325)},"
+                     f" ({ctrl}.PosY+0.047-0.5)/{ASPECT:.6f})"
             ),
             **_accent(ctrl),
         },
@@ -224,7 +230,8 @@ def add_couple_divider(t, *, ctrl="Ctrl", stage=2, pos=(-1200, 620)):
                          pos=(pos[0] + 130, pos[1]))
 
 
-def expose_lt(t, ctrl="Ctrl", *, couple=False, plate=False):
+def expose_lt(t, ctrl="Ctrl", *, plate=False, width=0.30,
+              plate_opacity=0.45, in_pct=22, out_pct=18):
     t.expose(ctrl, "HdrText", "Name")
     t.expose("NameText", "StyledText", "Name")
     t.expose("NameText", "Font", "Name Font", group=11)
@@ -238,21 +245,21 @@ def expose_lt(t, ctrl="Ctrl", *, couple=False, plate=False):
     t.expose(ctrl, "HdrOrn", "Layout")
     t.expose(ctrl, "Side", "Side (0=Left 1=Right)", default=0)
     t.expose(ctrl, "PosY", "Position Y", default=0.175)
-    t.expose(ctrl, "RuleWidth", "Accent Width", default=0.30)
+    t.expose(ctrl, "RuleWidth", "Accent Width", default=width)
     if plate:
-        t.expose(ctrl, "PlateOpacity", "Plate Opacity", default=0.0)
+        t.expose(ctrl, "PlateOpacity", "Plate Opacity", default=plate_opacity)
     t.expose(ctrl, "ShowAccent", "Show Accent", default=1)
     t.expose(ctrl, "AccentRed", "Accent Color", group=51, default=SOFT_GOLD[0])
     t.expose(ctrl, "AccentGreen", group=51, default=SOFT_GOLD[1])
     t.expose(ctrl, "AccentBlue", group=51, default=SOFT_GOLD[2])
     t.expose(ctrl, "HdrAnim", "Animation")
     t.expose(ctrl, "InEnable", "In Animation", default=1)
-    t.expose(ctrl, "InPct", "In Duration (%)", default=22)
+    t.expose(ctrl, "InPct", "In Duration (%)", default=in_pct)
     t.expose(ctrl, "OutEnable", "Out Animation", default=1)
-    t.expose(ctrl, "OutPct", "Out Duration (%)", default=18)
+    t.expose(ctrl, "OutPct", "Out Duration (%)", default=out_pct)
 
 
-def finish_lt(t, layers, *, couple=False, plate=False):
+def finish_lt(t, layers, *, plate=False, **kw):
     add_canvas(t)
     add_output(t, stack(t, layers))
-    expose_lt(t, couple=couple, plate=plate)
+    expose_lt(t, plate=plate, **kw)

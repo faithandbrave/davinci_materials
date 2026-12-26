@@ -86,13 +86,20 @@ def connect():
     return app
 
 
-def render_one(proj, template, motif, name, outdir, timeout=900):
+def render_one(app, proj, template, motif, name, outdir, timeout=900):
     mp = proj.GetMediaPool()
     for i in range(proj.GetTimelineCount(), 0, -1):
         tl = proj.GetTimelineByIndex(i)
         if tl:
             mp.DeleteTimelines([tl])
 
+    # テンプレートを入れると Resolve が Fusion ページへ移る。そのままだと
+    # 次の CreateEmptyTimeline が None を返して、以降ぜんぶ失敗する。
+    # 毎回 Edit ページに戻してから作る。
+    try:
+        app.OpenPage("edit")
+    except Exception:
+        pass
     tl = mp.CreateEmptyTimeline(f"PV {name}")
     if tl is None:
         return f"{name}: タイムラインを作れない"
@@ -159,7 +166,7 @@ def main():
     print(f"{len(jobs)} 本を書き出す -> {outdir}\n")
 
     for template, motif, name in jobs:
-        print(render_one(proj, template, motif, name, outdir), flush=True)
+        print(render_one(app, proj, template, motif, name, outdir), flush=True)
 
 
 if __name__ == "__main__":

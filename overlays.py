@@ -59,19 +59,20 @@ def overlay_controls(*, amount=1.0, size=1.0, speed=1.0, color=SOFT_GOLD):
     return controls, inputs
 
 
-def expose_overlay(t, ctrl="Ctrl", *, label="Overlay"):
+def expose_overlay(t, ctrl="Ctrl", *, label="Overlay", amount=1.0,
+                   size=1.0, speed=1.0, in_pct=15, out_pct=15):
     t.expose(ctrl, "HdrOrn", label)
-    t.expose(ctrl, "Amount", "Amount", default=1.0)
-    t.expose(ctrl, "Size", "Size", default=1.0)
-    t.expose(ctrl, "Speed", "Speed", default=1.0)
+    t.expose(ctrl, "Amount", "Amount", default=amount)
+    t.expose(ctrl, "Size", "Size", default=size)
+    t.expose(ctrl, "Speed", "Speed", default=speed)
     t.expose(ctrl, "TintRed", "Color", group=41)
     t.expose(ctrl, "TintGreen", group=41)
     t.expose(ctrl, "TintBlue", group=41)
     t.expose(ctrl, "HdrAnim", "Animation")
     t.expose(ctrl, "InEnable", "In Animation", default=1)
-    t.expose(ctrl, "InPct", "In Duration (%)", default=15)
+    t.expose(ctrl, "InPct", "In Duration (%)", default=in_pct)
     t.expose(ctrl, "OutEnable", "Out Animation", default=1)
-    t.expose(ctrl, "OutPct", "Out Duration (%)", default=15)
+    t.expose(ctrl, "OutPct", "Out Duration (%)", default=out_pct)
 
 
 def _tint(ctrl):
@@ -388,12 +389,12 @@ def add_petals(t, *, ctrl="Ctrl", count=42, seed=31415, pos=(-2000, 0)):
     return "PetalRender"
 
 
-def finish_overlay(t, src, blend, *, label="Overlay"):
+def finish_overlay(t, src, blend, *, label="Overlay", **kw):
     """重ねものの出口。全体の不透明度と In/Out をかける。"""
     add_canvas(t)
     top = stack(t, [(src, blend)])
     add_output(t, top)
-    expose_overlay(t, label=label)
+    expose_overlay(t, label=label, **kw)
 
 
 # --------------------------------------------------- 不透明な背景

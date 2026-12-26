@@ -144,12 +144,16 @@ def make_ctrl(t, *, spread=0.235, scale=1.0, motif=False,
 
 
 def expose_ornament(t, ctrl="Ctrl", *, label="Ornament", spread=0.235, scale=1.0,
-                    motif=False):
+                    motif=False, show_spread=True):
     t.expose(ctrl, "HdrOrn", label)
     if motif:
         t.expose(ctrl, "Motif", "Motif", default=0)
     t.expose(ctrl, "OrnOpacity", "Ornament Opacity", default=1)
-    t.expose(ctrl, "OrnSpread", "Ornament Spread", default=spread)
+    # 配置の仕方によっては OrnSpread を見ないものがある。
+    # 動かないスライダーを Inspector に出すのは不親切なので、
+    # 使うテンプレートだけに出す。
+    if show_spread:
+        t.expose(ctrl, "OrnSpread", "Ornament Spread", default=spread)
     t.expose(ctrl, "OrnScale", "Ornament Scale", default=scale)
     t.expose(ctrl, "OrnRed", "Ornament Color", group=21, default=SOFT_GOLD[0])
     t.expose(ctrl, "OrnGreen", group=21, default=SOFT_GOLD[1])
@@ -167,12 +171,14 @@ def expose_layout_and_anim(t, ctrl="Ctrl", out="OutXf"):
     t.expose(ctrl, "OutPct", "Out Duration (%)", default=25)
 
 
-def finish(t, layers, *, spread=0.235, scale=1.0, motif=False):
+def finish(t, layers, *, spread=0.235, scale=1.0, motif=False,
+           show_spread=True):
     """レイヤーを重ねて出口をつくり、Inspector への公開をまとめて行う。"""
     top = stack(t, layers)
     add_output(t, top)
     expose_text_controls(t, "Ctrl")
-    expose_ornament(t, spread=spread, scale=scale, motif=motif)
+    expose_ornament(t, spread=spread, scale=scale, motif=motif,
+                    show_spread=show_spread)
     expose_layout_and_anim(t)
 
 
@@ -256,6 +262,7 @@ def sprig_lower_third():
         t,
         [(main, "Ctrl.E0"), (script, "Ctrl.E1"), (orn, "Ctrl.E2*Ctrl.OrnOpacity")],
         spread=0.0,
+        show_spread=False,
         scale=0.62,
         motif=True,
     )
@@ -345,6 +352,7 @@ def vine_divider_corner():
         t,
         [(main, "Ctrl.E0"), (script, "Ctrl.E1"), (orn, "Ctrl.E2*Ctrl.OrnOpacity")],
         spread=0.0,
+        show_spread=False,
         scale=0.52,
         motif=True,
     )
@@ -375,6 +383,7 @@ def wreath_large():
         t,
         [(main, "Ctrl.E0"), (script, "Ctrl.E1"), (orn, "Ctrl.E2*Ctrl.OrnOpacity")],
         spread=0.0,
+        show_spread=False,
         scale=1.0,
         motif=True,
     )
@@ -489,7 +498,8 @@ def _overlay_ctrl(t, **kw):
     h_c, h_i = _headers(("HdrOrn", "Overlay", 6), ("HdrAnim", "Animation", 4))
     c.update(h_c)
     i.update(h_i)
-    t.add("Ctrl", ctrl_tool(c, i, pos=(-2600, -200)))
+    t.add("Ctrl", ctrl_tool(c, i, pos=(-2600, -200),
+                            in_pct=15, out_pct=15))
     return "Ctrl"
 
 
@@ -507,7 +517,8 @@ def white_bubbles():
     t = Template("ElegantBubbles", category="Generators")
     _overlay_ctrl(t, amount=0.9, size=1.0, speed=1.0, color=(1.0, 1.0, 1.0))
     src = add_bubbles(t)
-    finish_overlay(t, src, "Ctrl.E0*Ctrl.Amount", label="Bubbles")
+    finish_overlay(t, src, "Ctrl.E0*Ctrl.Amount", label="Bubbles",
+                   amount=0.9)
     return "21 White Bubbles", t.render(), "Generators"
 
 
@@ -516,7 +527,8 @@ def gold_bokeh():
     t = Template("ElegantBokeh", category="Generators")
     _overlay_ctrl(t, amount=0.85, size=1.0, speed=1.0)
     src = add_bokeh(t)
-    finish_overlay(t, src, "Ctrl.E0*Ctrl.Amount", label="Bokeh")
+    finish_overlay(t, src, "Ctrl.E0*Ctrl.Amount", label="Bokeh",
+                   amount=0.85)
     return "22 Gold Bokeh", t.render(), "Generators"
 
 
@@ -525,7 +537,8 @@ def falling_petals():
     t = Template("ElegantPetals", category="Generators")
     _overlay_ctrl(t, amount=0.95, size=1.0, speed=1.0, color=(1.0, 0.86, 0.90))
     src = add_petals(t)
-    finish_overlay(t, src, "Ctrl.E0*Ctrl.Amount", label="Petals")
+    finish_overlay(t, src, "Ctrl.E0*Ctrl.Amount", label="Petals",
+                   amount=0.95)
     return "23 Falling Petals", t.render(), "Generators"
 
 
@@ -574,7 +587,7 @@ def place_logo_flank(t, index, label, shapes):
     return out
 
 
-def _logo_ctrl(t, *, motif=False, **kw):
+def _logo_ctrl(t, *, motif=False, in_pct=30, out_pct=20, **kw):
     c, i = logo_controls(**kw)
     if motif:
         # モチーフの出し分けは Ctrl.M0〜M3 でやる。これを入れずに
@@ -592,11 +605,12 @@ def _logo_ctrl(t, *, motif=False, **kw):
     # Accent: Show Accent / Accent Color の R,G,B = 4
     #   （Laurel だけ Motif / Spread / Scale が増えて 7）
     h_c, h_i = _headers(("HdrText", "Logo", 5),
-                        ("HdrOrn", "Accent", 7 if motif else 4),
+                        ("HdrOrn", "Accent", 4 if motif else 4),
                         ("HdrAnim", "Animation", 4))
     c.update(h_c)
     i.update(h_i)
-    t.add("Ctrl", ctrl_tool(c, i, pos=(-3200, -220)))
+    t.add("Ctrl", ctrl_tool(c, i, pos=(-3200, -220),
+                            in_pct=in_pct, out_pct=out_pct))
     return "Ctrl"
 
 
@@ -623,8 +637,10 @@ def logo_shine():
     """ロゴの内側だけを金の光が横切る。"""
     t, xf, sh = _logo_base("ElegantLogoShine")
     shine = add_shine(t, xf)
+    # 光の筋の色はグラデーションに焼いてあるので、Accent Color は効かない
     finish_logo(t, [(sh, "Ctrl.E0*Ctrl.Shadow"), (xf, "Ctrl.E0"),
-                    (shine, "Ctrl.E0*Ctrl.ShowAccent", "Screen")], label="Logo")
+                    (shine, "Ctrl.E0*Ctrl.ShowAccent", "Screen")], label="Logo",
+                accent_color=False)
     return "31 Logo Shine", t.render(), "Generators"
 
 
@@ -633,7 +649,8 @@ def logo_laurel():
     t, xf, sh = _logo_base("ElegantLogoLaurel", motif=True, size=0.46)
     orn = add_motif_ornament(t, place_logo_flank, stage=2)
     finish_logo(t, [(sh, "Ctrl.E0*Ctrl.Shadow"), (xf, "Ctrl.E0"),
-                    (orn, "Ctrl.ShowAccent*Ctrl.OrnOpacity")], label="Logo")
+                    (orn, "Ctrl.ShowAccent*Ctrl.OrnOpacity")], label="Logo",
+                size=0.46, accent_color=False)
     t.expose("Ctrl", "Motif", "Motif", default=0)
     t.expose("Ctrl", "OrnSpread", "Accent Gap", default=0.06)
     t.expose("Ctrl", "OrnScale", "Accent Scale", default=1.5)
@@ -693,14 +710,17 @@ def logo_street():
 # ------------------------------------------- 50番台: 名前テロップ
 
 
-def _lt_ctrl(t, **kw):
-    c, i = lt_controls(**kw)
-    h_c, h_i = _headers(("HdrText", "Name", 6),
-                        ("HdrOrn", "Layout", 7),
+def _lt_ctrl(t, *, plate=False, **kw):
+    c, i = lt_controls(plate=0.45 if plate else 0.0, **kw)
+    # LBLC_NumInputs は ControlGroup でまとめた行数ではなく生の入力本数。
+    # 宣言が実際より多いと、次の見出しを巻き込んで入れ子が狂う。
+    h_c, h_i = _headers(("HdrText", "Name", 9),
+                        ("HdrOrn", "Layout", 8 if plate else 7),
                         ("HdrAnim", "Animation", 4))
     c.update(h_c)
     i.update(h_i)
-    t.add("Ctrl", ctrl_tool(c, i, pos=(-1800, -220)))
+    t.add("Ctrl", ctrl_tool(c, i, pos=(-1800, -220),
+                            in_pct=22, out_pct=18))
     return "Ctrl"
 
 
@@ -725,19 +745,19 @@ def name_couple():
     # 区切りは文字で置かない。Playfair Display に ◆ がなく豆腐になる。
     # フォントを替えてもユーザーが差し替えたときに同じ問題が出るので、
     # 図形で描く。
-    nm, sb = add_lt_text(t, name="Akira        Reina", sub="Waltz")
+    nm, sb = add_lt_text(t, name="Akira            Reina", sub="Waltz")
     rule = add_lt_rule(t)
     div = add_couple_divider(t)
     finish_lt(t, [(nm, None), (sb, None),
                   (div, "Ctrl.ShowAccent"),
-                  (rule, "Ctrl.ShowAccent")], couple=True)
+                  (rule, "Ctrl.ShowAccent")], width=0.42)
     return "51 Name Couple", t.render()
 
 
 def name_plate():
     """半透明の帯を敷く型。明るい会場で罫線だけだと読めないとき用。"""
     t = Template("ElegantNamePlate")
-    _lt_ctrl(t, plate=0.45)
+    _lt_ctrl(t, plate=True)
     nm, sb = add_lt_text(t)
     plate = add_lt_plate(t)
     rule = add_lt_rule(t)
@@ -763,12 +783,13 @@ def name_script():
 
 def _cine_ctrl(t, *, bars=False, **kw):
     c, i = cine_controls(**kw)
-    h_c, h_i = _headers(("HdrText", "Title", 9),
+    h_c, h_i = _headers(("HdrText", "Title", 10),
                         ("HdrOrn", "Look", 7 if bars else 6),
                         ("HdrAnim", "Animation", 4))
     c.update(h_c)
     i.update(h_i)
-    t.add("Ctrl", ctrl_tool(c, i, pos=(-1800, -220)))
+    t.add("Ctrl", ctrl_tool(c, i, pos=(-1800, -220),
+                            in_pct=28, out_pct=20))
     return "Ctrl"
 
 
@@ -785,11 +806,12 @@ def cine_center():
 def cine_subtitle():
     """主題を大きく、下に小さく日付と会場。記録映像の冒頭向け。"""
     t = Template("ElegantCineSubtitle")
-    _cine_ctrl(t, tracking=2.2)
+    _cine_ctrl(t, tracking=2.2)  # expose 側も cine_controls から導く
     txt = add_cine_text(t, title_size=0.090, sub_size=0.021,
                         title_y=0.555, sub_y=0.405)
     rule = add_cine_rule(t, y=0.472)
-    finish_cine(t, [(txt, None), (rule, "Ctrl.E2*Ctrl.ShowRule")])
+    finish_cine(t, [(txt, None), (rule, "Ctrl.E2*Ctrl.ShowRule")],
+                tracking=2.2)
     return "71 Cinematic Subtitle", t.render()
 
 
@@ -801,7 +823,8 @@ def cine_bars():
     rule = add_cine_rule(t)
     bars = add_cine_bars(t)
     finish_cine(t, [(bars, "Ctrl.B0"), (txt, None),
-                    (rule, "Ctrl.E2*Ctrl.ShowRule")], bars=True)
+                    (rule, "Ctrl.E2*Ctrl.ShowRule")], bars=True,
+                scale_in=1.045)
     return "72 Cinematic Bars", t.render()
 
 
@@ -817,11 +840,11 @@ def credit_roll():
                         ("HdrAnim", "Animation", 4))
     c.update(h_c)
     i.update(h_i)
-    t.add("Ctrl", ctrl_tool(c, i, pos=(-1800, -220)))
+    t.add("Ctrl", ctrl_tool(c, i, pos=(-1800, -220), in_pct=6, out_pct=6))
     roll = add_credit_roll(t)
     cut = add_roll_fade(t, roll)
     add_canvas(t)
-    add_output(t, stack(t, [(cut, "Ctrl.B0")]))
+    add_output(t, stack(t, [(cut, "Ctrl.E0")]))
     t.expose("Ctrl", "HdrText", "Credits")
     t.expose("CreditText", "StyledText", "Credits")
     t.expose("CreditText", "Size", "Font Size")
@@ -846,7 +869,7 @@ def chapter_divider():
                         ("HdrAnim", "Animation", 4))
     c.update(h_c)
     i.update(h_i)
-    t.add("Ctrl", ctrl_tool(c, i, pos=(-1800, -220)))
+    t.add("Ctrl", ctrl_tool(c, i, pos=(-1800, -220), in_pct=26, out_pct=20))
     txt = add_chapter_text(t)
     rule = add_cine_rule(t, y=0.462)
     add_canvas(t)
@@ -854,6 +877,9 @@ def chapter_divider():
     t.expose("Ctrl", "HdrText", "Chapter")
     t.expose("ChapMain", "StyledText", "Chapter")
     t.expose("ChapMain", "Font", "Chapter Font", group=11)
+    # Font と Style は対で出す。Style を出さないと、フォントを替えたとき
+    # Hiragino 用の "W6" が残って Inspector から直せなくなる。
+    t.expose("ChapMain", "Style", group=11)
     t.expose("ChapSub", "StyledText", "Sub Label")
     t.expose("Ctrl", "HdrOrn", "Look")
     t.expose("Ctrl", "ShowRule", "Show Rule", default=1)
@@ -872,13 +898,13 @@ def chapter_divider():
 def dance_badge():
     """画面隅に小さく出す種目のバッジ。デモの切り替わりで使う。"""
     t = Template("ElegantDanceBadge")
-    c, i = chapter_controls()
+    c, i = chapter_controls(rule_width=0.075)
     h_c, h_i = _headers(("HdrText", "Badge", 3),
                         ("HdrOrn", "Look", 5),
                         ("HdrAnim", "Animation", 4))
     c.update(h_c)
     i.update(h_i)
-    t.add("Ctrl", ctrl_tool(c, i, pos=(-1800, -220)))
+    t.add("Ctrl", ctrl_tool(c, i, pos=(-1800, -220), in_pct=18, out_pct=18))
     txt, rule = add_badge(t)
     add_canvas(t)
     add_output(t, stack(t, [(txt, None), (rule, "Ctrl.E1*Ctrl.ShowRule")]))
@@ -891,7 +917,7 @@ def dance_badge():
     t.expose("Ctrl", "AccentRed", "Accent Color", group=51)
     t.expose("Ctrl", "AccentGreen", group=51)
     t.expose("Ctrl", "AccentBlue", group=51)
-    t.expose("Ctrl", "RuleWidth", "Rule Width", default=0.19)
+    t.expose("Ctrl", "RuleWidth", "Rule Width", default=0.075)
     t.expose("Ctrl", "HdrAnim", "Animation")
     t.expose("Ctrl", "InEnable", "In Animation", default=1)
     t.expose("Ctrl", "InPct", "In Duration (%)", default=18)
@@ -915,7 +941,7 @@ def photo_slide():
                         ("HdrAnim", "Animation", 4))
     c.update(h_c)
     i.update(h_i)
-    t.add("Ctrl", ctrl_tool(c, i, pos=(-1800, -220)))
+    t.add("Ctrl", ctrl_tool(c, i, pos=(-1800, -220), in_pct=12, out_pct=12))
     xf = add_photo_frame(t)
     add_canvas(t)
     add_output(t, stack(t, [(xf, "Ctrl.E0")]))
@@ -950,7 +976,7 @@ def gradient_background():
                         ("HdrAnim", "Animation", 4))
     c.update(h_c)
     i.update(h_i)
-    t.add("Ctrl", ctrl_tool(c, i, pos=(-3200, -220)))
+    t.add("Ctrl", ctrl_tool(c, i, pos=(-3200, -220), in_pct=10, out_pct=10))
     bg = add_gradient_bg(t)
     spark = add_sparkle_field(t, count=34)
     add_canvas(t)

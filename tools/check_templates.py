@@ -49,6 +49,19 @@ FAMILIES = {
     # 名前が似ていても入力は別。まとめてはいけない。
 }
 
+#: 前例はないが、Resolve の API で実在を確かめたもの。
+#: 出荷テンプレートは公開側（InstanceInput の Source）でしか使っていない、
+#: あるいはそのツール自体をほとんど使っていないために前例が出ない。
+VERIFIED = {
+    # TextPlus に CharacterSpacing と CharacterSpacingClone は両方ある。
+    # Clone に書くと CharacterSpacing にも反映される
+    ("TextPlus", "CharacterSpacingClone"),
+    ("Glow", "BlendClone"),
+    ("Glow", "BlueScale"),
+    ("Glow", "GreenScale"),
+    ("FastNoise", "Color2Alpha"),
+}
+
 #: どの道具にもある共通の入力。個別の前例を求めない。
 COMMON = {
     "Input", "Blend", "Comments", "EffectMask", "ApplyMaskInverted",
@@ -196,6 +209,143 @@ def bad_expressions(path):
     return out
 
 
+INSTIN_RE = re.compile(r'^(\t+)(\w+) = InstanceInput \{')
+FIELD_RE = re.compile(r'^\t+(\w+) = (.+?),?\s*$')
+LABEL_RE = re.compile(r'^\t+(\w+) = \{')
+NUMIN_RE = re.compile(r'LBLC_NumInputs = (\d+)')
+CTRLREF_RE = re.compile(r'Ctrl\.([A-Za-z_]\w*)')
+
+
+def instance_inputs(path):
+    """グループが Inspector に出している入力を順に返す。
+
+    (SourceOp, Source, Default) の並び。見出し（LabelControl）も
+    SourceOp が Ctrl で Source が Hdr… として現れる。
+    """
+    out, cur = [], None
+    for line in open(path, encoding="utf-8", errors="ignore"):
+        if INSTIN_RE.match(line):
+            cur = {}
+            continue
+        if cur is not None:
+            m = FIELD_RE.match(line)
+            if m and m.group(1) in ("SourceOp", "Source", "Default"):
+                cur[m.group(1)] = m.group(2).strip().strip('"')
+                continue
+            if "}" in line:
+                if cur.get("Source"):
+                    out.append(cur)
+                cur = None
+    return out
+
+
+def label_counts(path):
+    """見出しの名前と、そこに宣言されている本数を返す。"""
+    out, cur = {}, None
+    for line in open(path, encoding="utf-8", errors="ignore"):
+        m = LABEL_RE.match(line)
+        if m and m.group(1).startswith("Hdr"):
+            cur = m.group(1)
+            continue
+        if cur:
+            m = NUMIN_RE.search(line)
+            if m:
+                out[cur] = int(m.group(1))
+                cur = None
+    return out
+
+
+def input_values(path):
+    """Ctrl ツールの Input 値と UserControl の既定値を拾う。"""
+    vals, defaults = {}, {}
+    in_ctrl = False
+    pending = None
+    uc = None
+    for line in open(path, encoding="utf-8", errors="ignore"):
+        if re.match(r'^\t+Ctrl = \w+ \{', line):
+            in_ctrl = True
+        elif in_ctrl and re.match(r'^\t\t\t\},', line):
+            in_ctrl = False
+        if not in_ctrl:
+            continue
+        m = re.match(r'^\t+(\w+) = Input \{', line)
+        if m:
+            pending = m.group(1)
+            continue
+        if pending:
+            m = re.match(r'^\t+Value = ([-\d.]+)', line)
+            if m:
+                vals[pending] = float(m.group(1))
+            if "}" in line:
+                pending = None
+        m = re.match(r'^\t+(\w+) = (?:ordered\(\) )?\{', line)
+        if m and not line.strip().startswith("Input"):
+            uc = m.group(1)
+        if uc:
+            m = re.search(r'INP_Default = ([-\d.]+)', line)
+            if m:
+                defaults[uc] = float(m.group(1))
+                uc = None
+    return vals, defaults
+
+
+def structural_problems(path):
+    """見出しの本数、既定値のずれ、どこからも参照されない入力。"""
+    rows = []
+    ins = instance_inputs(path)
+    labels = label_counts(path)
+
+    # 見出しが「次に続く本数」を正しく宣言しているか。
+    # 宣言が実際より多いと、次の見出しを巻き込んで入れ子が狂う。
+    order = [x for x in ins]
+    for idx, x in enumerate(order):
+        src = x.get("Source", "")
+        if not src.startswith("Hdr") or src not in labels:
+            continue
+        n = 0
+        for y in order[idx + 1:]:
+            if y.get("Source", "").startswith("Hdr"):
+                break
+            n += 1
+        if labels[src] > n:
+            rows.append(
+                f"  見出し {src} が {labels[src]} 本と宣言しているが実際は {n} 本"
+                "（多いと次の見出しを巻き込む）")
+
+    # expose の Default と、実際の初期値が食い違っていないか
+    vals, defaults = input_values(path)
+    for x in ins:
+        if x.get("SourceOp") != "Ctrl" or "Default" not in x:
+            continue
+        key = x["Source"]
+        try:
+            d = float(x["Default"])
+        except ValueError:
+            continue
+        if key in vals and abs(vals[key] - d) > 1e-6:
+            rows.append(
+                f"  {key} の公開時の既定 {d} と実際の初期値 {vals[key]} が違う"
+                "（リセットで動きが変わる）")
+
+    # 公開しているのに、どの式からも参照されていない Ctrl の入力
+    text = open(path, encoding="utf-8", errors="ignore").read()
+    # 同じツールの中からは接頭辞なしで参照できる（M0 の式が書く
+    # iif(abs(Motif-0)<0.5,1,0) など）ので、裸の名前も数える。
+    exprs = " ".join(re.findall(r'Expression = "(.*?)"', text))
+    referenced = set(CTRLREF_RE.findall(text))
+    referenced |= set(re.findall(r"[A-Za-z_]\w*", exprs))
+    for x in ins:
+        if x.get("SourceOp") != "Ctrl":
+            continue
+        key = x["Source"]
+        if key.startswith("Hdr") or key in ("InEnable", "InPct",
+                                            "OutEnable", "OutPct"):
+            continue
+        if key not in referenced:
+            rows.append(f"  {key} を公開しているが、どの式からも参照されていない")
+    return rows
+
+
 def main(target):
     vocab = shipped_vocabulary()
     print(f"出荷テンプレートから {len(vocab)} 種のツールを把握した")
@@ -224,7 +374,10 @@ def main(target):
                 # 揃っていないことがあるので数えない
                 if "." in k and k.split(".")[0] not in ("Translate", "Pivot"):
                     continue
+                if (tool, k) in VERIFIED:
+                    continue
                 rows.append(f"  {tool}.{k} に前例がない")
+        rows.extend(structural_problems(p))
         for expr, why in bad_expressions(p):
             rows.append(f"  式に{why}がある: {expr}")
         if rows:

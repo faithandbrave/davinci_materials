@@ -146,25 +146,31 @@ def _ramp(src: str, delay: float) -> str:
     return f"min(1,max(0,({src}-{delay})/{1 - delay:.4f}))"
 
 
-def ctrl_tool(extra_controls=None, extra_inputs=None, pos=(-330, -110)):
+def ctrl_tool(extra_controls=None, extra_inputs=None, pos=(-330, -110),
+              in_pct=25, out_pct=25):
     """タイミング計算を持つ `Ctrl` ツール（Background）を作る。
 
     extra_controls / extra_inputs を渡すと、テンプレート固有のパラメータを
     同じツールに相乗りさせられる。
+
+    in_pct / out_pct はここ 1 か所から Input の値とスライダーの既定値の
+    両方に入れる。別々に書くと、Inspector のリセットを押した瞬間に
+    動きが変わるテンプレートができる。`expose()` の `default=` にも
+    同じ値を渡すこと。
     """
     controls = Ordered(
         {
             "InEnable": uc_check("In Animation", 1),
-            "InPct": uc_slider_clamped("In Duration (%)", 25, 0, 100),
+            "InPct": uc_slider_clamped("In Duration (%)", in_pct, 0, 100),
             "OutEnable": uc_check("Out Animation", 1),
-            "OutPct": uc_slider_clamped("Out Duration (%)", 25, 0, 100),
+            "OutPct": uc_slider_clamped("Out Duration (%)", out_pct, 0, 100),
         }
     )
     inputs = {
         "InEnable": I(1),
-        "InPct": I(25),
+        "InPct": I(in_pct),
         "OutEnable": I(1),
-        "OutPct": I(25),
+        "OutPct": I(out_pct),
         "TIn": I(expr=_T_IN),
         "TOut": I(expr=_T_OUT),
     }
