@@ -27,6 +27,18 @@ from engine import (
     uc_slider,
     uc_slider_clamped,
 )
+from logos import (
+    add_cinematic,
+    add_logo_loader,
+    add_rays,
+    add_rule_pair,
+    add_shine,
+    add_split,
+    add_under_bar,
+    add_veil,
+    finish_logo,
+    logo_controls,
+)
 from overlays import (
     add_bokeh,
     add_bubbles,
@@ -489,6 +501,122 @@ def falling_petals():
     return "23 Falling Petals", t.render(), "Generators"
 
 
+# ------------------------------------------ 30番台: ロゴアニメーション
+
+
+def place_logo_flank(t, index, label, shapes):
+    """モチーフの枝をロゴの左右に 1 本ずつ置く。
+
+    ロゴを載せる前提なので、中央は必ず空ける。枝は外向きに寝かせて、
+    視線が中央へ戻るようにする。
+    """
+    out = []
+    for side, sign in (("R", 1), ("L", -1)):
+        nm = f"{label}{side}"
+        t.tool(
+            nm,
+            "sTransform",
+            {
+                "Input": I(op=shapes),
+                "Center": I(expr=f"Point(0.5+{sign}*0.255, 0.5)"),
+                "Size": I(0.62),
+                "Angle": I(sign * -90),
+                "FlipHoriz": I(1 if sign < 0 else 0),
+            },
+            pos=(-2000 + 140 * index, 120 + 70 * sign),
+        )
+        out.append(nm)
+    return out
+
+
+def _logo_ctrl(t, **kw):
+    c, i = logo_controls(**kw)
+    h_c, h_i = _headers(("HdrText", "Logo", 4),
+                        ("HdrOrn", "Accent", 4),
+                        ("HdrAnim", "Animation", 4))
+    c.update(h_c)
+    i.update(h_i)
+    t.add("Ctrl", ctrl_tool(c, i, pos=(-2600, -220)))
+    return "Ctrl"
+
+
+def _logo_base(group, **kw):
+    t = Template(group, category="Generators")
+    _logo_ctrl(t, **kw)
+    return t, add_logo_loader(t)
+
+
+def logo_veil():
+    """霞の向こうから像を結ぶ。下に細い金の罫線が左右へ伸びる。"""
+    t, xf = _logo_base("ElegantLogoVeil")
+    soft = add_veil(t, xf)
+    rule = add_rule_pair(t)
+    finish_logo(t, [(soft, "Ctrl.E0"),
+                    (rule, "Ctrl.E2*Ctrl.ShowAccent")], label="Logo")
+    return "30 Logo Veil", t.render(), "Generators"
+
+
+def logo_shine():
+    """ロゴの内側だけを金の光が横切る。"""
+    t, xf = _logo_base("ElegantLogoShine")
+    shine = add_shine(t, xf)
+    finish_logo(t, [(xf, "Ctrl.E0"),
+                    (shine, "Ctrl.ShowAccent", "Screen")], label="Logo")
+    return "31 Logo Shine", t.render(), "Generators"
+
+
+def logo_laurel():
+    """ロゴの左右にモチーフの小枝が開く。教室・サークル向け。"""
+    t, xf = _logo_base("ElegantLogoLaurel", size=0.46)
+    orn = add_motif_ornament(t, place_logo_flank, stage=2)
+    finish_logo(t, [(xf, "Ctrl.E0"),
+                    (orn, "Ctrl.ShowAccent")], label="Logo")
+    return "32 Logo Laurel", t.render(), "Generators"
+
+
+def logo_pop():
+    """キレよく拡大して着地。光条が一瞬走る。"""
+    t, xf = _logo_base("ElegantLogoPop")
+    # 行き過ぎて戻る。戻り幅は小さくしないと、素材として落ち着かない
+    t.tool("PopXf", "Transform", {
+        "Input": I(op=xf),
+        "Size": I(expr="0.82+0.21*Ctrl.A0-0.03*sin(min(1,Ctrl.A0)*3.1416)"),
+    }, pos=(-560, 0))
+    rays = add_rays(t)
+    finish_logo(t, [("PopXf", "Ctrl.E0"),
+                    (rays, "Ctrl.ShowAccent")], label="Logo")
+    return "35 Logo Pop", t.render(), "Generators"
+
+
+def logo_slide():
+    """横からすべって止まり、下を帯が走る。"""
+    t, xf = _logo_base("ElegantLogoSlide")
+    t.tool("SlideXf", "Transform", {
+        "Input": I(op=xf),
+        "Center": I(expr="Point(0.5-0.085*(1-Ctrl.A0), 0.5)"),
+    }, pos=(-560, 0))
+    bar = add_under_bar(t)
+    finish_logo(t, [("SlideXf", "Ctrl.E0"),
+                    (bar, "Ctrl.E2*Ctrl.ShowAccent")], label="Logo")
+    return "36 Logo Slide", t.render(), "Generators"
+
+
+def logo_cinematic():
+    """暗がりから像が立ち上がり、ゆっくり寄って止まる。"""
+    t, xf = _logo_base("ElegantLogoCinematic", color=(1.0, 0.97, 0.92))
+    cine = add_cinematic(t, xf)
+    finish_logo(t, [(cine, "Ctrl.E0")], label="Logo", accent=False)
+    return "40 Logo Cinematic", t.render(), "Generators"
+
+
+def logo_street():
+    """色収差のずれが寄り集まって像が合う。ストリート寄り。"""
+    t, xf = _logo_base("ElegantLogoStreet", color=(1.0, 0.97, 0.92))
+    sp = add_split(t, xf)
+    finish_logo(t, [(sp, "Ctrl.E0")], label="Logo", accent=False)
+    return "41 Logo Street", t.render(), "Generators"
+
+
 BUILDERS = [
     sprig_large,
     sprig_lower_third,
@@ -500,6 +628,13 @@ BUILDERS = [
     white_bubbles,
     gold_bokeh,
     falling_petals,
+    logo_veil,
+    logo_shine,
+    logo_laurel,
+    logo_pop,
+    logo_slide,
+    logo_cinematic,
+    logo_street,
 ]
 
 

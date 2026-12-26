@@ -45,6 +45,16 @@ def parse_args(argv):
     p.add_argument("--subdiv-z", type=int, default=60)
     p.add_argument("--pleats", type=int, default=9)
     p.add_argument("--still", type=int, default=0, help="この 1 フレームだけ書き出す")
+    p.add_argument("--panel-h", type=float, default=None,
+                   help="幕の丈。裾が画面に入ると振れて目立つので長めに取る")
+    p.add_argument("--air-damp", type=float, default=7.0,
+                   help="空気抵抗。横揺れを止めるのはここ")
+    p.add_argument("--bend-damp", type=float, default=0.5,
+                   help="曲げの減衰。裾の波打ちを止めるのはここ（既定 0.5 では効かない）")
+    p.add_argument("--bend-stiff", type=float, default=5.4,
+                   help="曲げの硬さ。上げると波の数が減るが、上げすぎると板になる")
+    p.add_argument("--hem-stiff", type=float, default=4.0,
+                   help="裾だけの曲げの硬さ。重い縁取りがある想定")
     p.add_argument("--pleat-amp", type=float, default=None, help="ひだの深さを上書き")
     p.add_argument("--exposure", type=float, default=None)
     p.add_argument("--key", type=float, default=None)
@@ -65,7 +75,11 @@ def parse_args(argv):
 # ------------------------------------------------------------ 寸法の定義
 
 PANEL_W = 3.9  # 1 枚の幅
-PANEL_H = 5.3  # 丈。画面下端より下まで垂らす
+PANEL_H = 6.7  # 丈（--panel-h で上書き）
+# 丈は余裕を持って長く取る。短いと自由な裾が画面の下側に入ってきて、
+# 開くときにスカートのように振れる。これが「下がバタバタする」の正体で、
+# 布を硬くしても減衰を上げても直らない（どちらも実測して悪化した）。
+# 裾を画面の外に置けば、画面に映るのは上下を布に挟まれた部分だけになる。
 TOP_Z = 5.05  # 吊り元の高さ。画面上端より上に出して、吊り元を見せない
 OVERLAP = 0.12  # 左右が中央で重なる量
 PLEAT_AMP = 0.56  # 吊った状態のひだの深さ（--pleat-amp で上書き）
@@ -97,7 +111,9 @@ LOOK = {
 
 
 def apply_overrides(args):
-    global PLEAT_AMP, PLEAT_FACE
+    global PLEAT_AMP, PLEAT_FACE, PANEL_H
+    if args.panel_h is not None:
+        PANEL_H = args.panel_h
     if args.pleat_amp is not None:
         PLEAT_AMP = args.pleat_amp
     if args.pleat_face is not None:
@@ -404,13 +420,24 @@ def make_panel(name: str, side: int, args) -> bpy.types.Object:
     s.tension_stiffness = 40.0
     s.compression_stiffness = 3.0
     s.shear_stiffness = 5.0
-    s.bending_stiffness = 5.4  # 低いと裾が巻き上がって旗のように暴れる
-    s.air_damping = 7.0  # 高くして、布が塊として静かに動くようにする
+    s.bending_stiffness = args.bend_stiff  # 低いと裾が巻き上がって旗のように暴れる
+    s.air_damping = args.air_damp  # 高くして、布が塊として静かに動くようにする
+    # 減衰。既定の bending_damping 0.5 は布にはほぼ効いておらず、
+    # これが裾の波打ちの正体だった。硬さだけ上げても波の数が減るだけで
+    # 止まらない。揺れを止めるのは減衰のほう。
+    # 減衰を上げると波打ちが止まる、と考えて 0.5 / 8 / 16 を実測したが
+    # 逆だった。上げるほど布がひだを作れずに皺だらけになり、見た目が
+    # 悪化する。揺れを減らす手は減衰ではなく、裾を画面の外に出すこと。
+    s.bending_damping = args.bend_damp
+    s.tension_damping = max(5.0, args.bend_damp * 1.6)
+    s.compression_damping = max(5.0, args.bend_damp * 1.6)
+    s.shear_damping = max(5.0, args.bend_damp * 1.8)
     s.vertex_group_mass = "pin"
     s.pin_stiffness = 1.0
     if hem_rows:
+        # 裾は重い縁取りがある想定。全体より硬くして、ここだけ波打つのを防ぐ
         s.vertex_group_bending = "hem"
-        s.bending_stiffness_max = 4.0
+        s.bending_stiffness_max = args.hem_stiff
     col = mod.collision_settings
     # 判定距離は辺長 (約 0.046 m) の 1/3 に取る。1/8 では折り返しが
     # 触れ合う前に貫通してしまい、計算時間だけ使って何も効かない。

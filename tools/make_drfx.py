@@ -53,7 +53,7 @@ THUMB_MOTIF = {
     "05 Wreath": 2,
 }
 #: Generators は Titles と入れ方の API が違う
-GENERATORS = {"10", "20", "21", "22", "23"}
+GENERATORS = {"10", "20", "21", "22", "23", "30", "31", "32", "35", "36", "40", "41"}
 
 
 def build_settings(stage: str):
@@ -68,6 +68,15 @@ def build_settings(stage: str):
         [sys.executable, os.path.join(ROOT, "build.py"), "--out", dest],
         check=True, cwd=ROOT,
     )
+    # ロゴのテンプレートは setting:/Images/... で仮ロゴを参照する。
+    # .setting と同じ階層の Images/ に置かないと、差し替える前が真っ黒になる。
+    for kind in ("Titles", "Generators"):
+        folder = os.path.join(dest, kind, CATEGORY)
+        if not os.path.isdir(folder):
+            continue
+        img = os.path.join(folder, "Images")
+        os.makedirs(img, exist_ok=True)
+        shutil.copy2(os.path.join(ROOT, "assets", "logo_placeholder.png"), img)
     return dest
 
 

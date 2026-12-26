@@ -21,7 +21,7 @@ for a in "$@"; do
   esac
 done
 
-TEMPLATES="$HOME/Library/Application Support/Blackmagic Design/DaVinci Resolve/Fusion/Templates/Edit/Titles/Elegant Dance"
+TEMPLATES="$HOME/Library/Application Support/Blackmagic Design/DaVinci Resolve/Fusion/Templates/Edit"
 
 echo "== 1. 動作環境"
 python3 --version
@@ -50,6 +50,12 @@ if [ "$CHECK" -eq 1 ]; then
   echo "  （--check なので実際には入れていません）"
 else
   python3 build.py | sed 's/^/  /'
+  # ロゴのテンプレートは setting:/Images/... で仮ロゴを参照する
+  for kind in Titles Generators; do
+    d="$TEMPLATES/$kind/Elegant Dance/Images"
+    [ -d "$TEMPLATES/$kind/Elegant Dance" ] || continue
+    mkdir -p "$d" && cp assets/logo_placeholder.png "$d/"
+  done
   echo "  入れ先: $TEMPLATES"
 fi
 
