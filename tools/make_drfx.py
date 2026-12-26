@@ -1,0 +1,184 @@
+#!/usr/bin/env python3
+"""テンプレートを .drfx にまとめる。
+
+    python3 tools/make_drfx.py
+    python3 tools/make_drfx.py --no-thumbs   # サムネイルを作り直さない
+
+.drfx は DaVinci Resolve のテンプレート配布形式で、正体は無圧縮の ZIP。
+マニフェストも署名もなく、フォルダ構造だけで成立している。
+
+    Edit/Titles/<カテゴリ>/<名前>.setting     ノードグラフ本体
+    Edit/Titles/<カテゴリ>/<名前>.wide.png     一覧に出る絵 52x29
+    Edit/Titles/<カテゴリ>/<名前>.wide@2x.png  同 Retina 用 104x58
+
+ダブルクリックすると Resolve が開き、
+~/Library/Application Support/Blackmagic Design/DaVinci Resolve/Fusion/Templates/
+へ展開される。渡す相手にパスを辿らせずに済むので、配布はこの形にする。
+
+サムネイルは Resolve に 1 フレームだけ書き出させて縮小する。Resolve を
+起動したまま実行すること。--no-thumbs なら Resolve は要らない。
+"""
+
+from __future__ import annotations
+
+import argparse
+import glob
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import zipfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from render_previews import JOBS, connect  # noqa: E402
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CATEGORY = "Elegant Dance"
+PACKAGE = "Elegant Dance Titles"
+WIDE = (52, 29)
+WIDE2X = (104, 58)
+
+#: サムネイルに使うフレーム（クリップ 120 フレームのうち）。
+#: 装飾が開ききって、まだ消え始めていないあたり。
+THUMB_FRAME = 60
+#: テンプレートごとの、見栄えのするモチーフ
+THUMB_MOTIF = {
+    "01 Sprig": 2,
+    "02 Sprig Lower Third": 2,
+    "03 Vine Divider": 1,
+    "04 Vine Divider Corner": 3,
+    "05 Wreath": 2,
+}
+
+
+def templates():
+    """build.py が書き出した .setting を、重複なく並べる。"""
+    seen, out = set(), []
+    for template, _motif, _name in JOBS:
+        if template not in seen:
+            seen.add(template)
+            out.append(template)
+    return out
+
+
+def build_settings(stage: str):
+    """build.py を走らせて .setting を stage に出す。"""
+    dest = os.path.join(stage, "Edit", "Titles", CATEGORY)
+    os.makedirs(dest, exist_ok=True)
+    subprocess.run(
+        [sys.executable, os.path.join(ROOT, "build.py"), "--out", dest],
+        check=True, cwd=ROOT,
+    )
+    return dest
+
+
+def grab_thumb(proj, template, motif, workdir):
+    """テンプレートの 1 フレームを PNG で書き出して、そのパスを返す。"""
+    mp = proj.GetMediaPool()
+    for i in range(proj.GetTimelineCount(), 0, -1):
+        tl = proj.GetTimelineByIndex(i)
+        if tl:
+            mp.DeleteTimelines([tl])
+    tl = mp.CreateEmptyTimeline("THUMB")
+    item = tl.InsertFusionTitleIntoTimeline(template)
+    if item is None:
+        return None
+    if motif is not None:
+        comp = item.GetFusionCompByIndex(1)
+        tools = {v.GetAttrs().get("TOOLS_Name"): v for v in comp.GetToolList().values()}
+        ctrl = tools.get("Ctrl")
+        if ctrl is not None and ctrl.GetInput("Motif") is not None:
+            ctrl.SetInput("Motif", motif)
+
+    start = tl.GetStartFrame()
+    frame = start + THUMB_FRAME
+    proj.SetCurrentTimeline(tl)
+    proj.DeleteAllRenderJobs()
+    proj.SetCurrentRenderFormatAndCodec("png", "RGB16")
+    proj.SetRenderSettings({
+        "TargetDir": workdir,
+        "CustomName": "thumb",
+        "FormatWidth": 1920,
+        "FormatHeight": 1080,
+        "SelectAllFrames": False,
+        "MarkIn": frame,
+        "MarkOut": frame,
+    })
+    proj.AddRenderJob()
+    proj.StartRendering()
+    t0 = time.time()
+    while proj.IsRenderingInProgress() and time.time() - t0 < 300:
+        time.sleep(2)
+    hits = sorted(glob.glob(os.path.join(workdir, "thumb*.png")))
+    return hits[0] if hits else None
+
+
+def write_thumbs(src_png, dest_dir, name):
+    from PIL import Image
+
+    im = Image.open(src_png).convert("RGBA")
+    # 透過素材なので、一覧で見えるように暗い地に乗せる
+    bg = Image.new("RGBA", im.size, (16, 16, 18, 255))
+    bg.alpha_composite(im)
+    for size, suffix in ((WIDE, "wide"), (WIDE2X, "wide@2x")):
+        bg.resize(size, Image.LANCZOS).save(
+            os.path.join(dest_dir, f"{name}.{suffix}.png")
+        )
+
+
+def pack(stage: str, out_path: str):
+    """無圧縮 ZIP に詰める。Resolve 同梱の .drfx と同じ方式。"""
+    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    if os.path.exists(out_path):
+        os.remove(out_path)
+    with zipfile.ZipFile(out_path, "w", zipfile.ZIP_STORED) as z:
+        for root, _dirs, files in os.walk(stage):
+            for f in sorted(files):
+                full = os.path.join(root, f)
+                z.write(full, os.path.relpath(full, stage))
+    return out_path
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--no-thumbs", action="store_true")
+    ap.add_argument("--out", default=os.path.join(ROOT, "dist", f"{PACKAGE}.drfx"))
+    args = ap.parse_args()
+
+    stage = tempfile.mkdtemp(prefix="drfx-")
+    try:
+        dest = build_settings(stage)
+        names = [os.path.splitext(os.path.basename(p))[0]
+                 for p in sorted(glob.glob(os.path.join(dest, "*.setting")))]
+        print(f"{len(names)} 本のテンプレート: {', '.join(names)}")
+
+        if not args.no_thumbs:
+            app = connect()
+            proj = app.GetProjectManager().GetCurrentProject()
+            work = tempfile.mkdtemp(prefix="thumb-")
+            try:
+                for name in names:
+                    for f in glob.glob(os.path.join(work, "*.png")):
+                        os.remove(f)
+                    png = grab_thumb(proj, name, THUMB_MOTIF.get(name), work)
+                    if png:
+                        write_thumbs(png, dest, name)
+                        print(f"  サムネイル: {name}")
+                    else:
+                        print(f"  サムネイル取得に失敗: {name}")
+            finally:
+                shutil.rmtree(work, ignore_errors=True)
+
+        out = pack(stage, args.out)
+        size = os.path.getsize(out) / 1024
+        print(f"\n書き出した: {out}  ({size:.0f} KiB)")
+        print("ダブルクリックすると Resolve がインストールする。")
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    main()

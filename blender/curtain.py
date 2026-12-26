@@ -50,6 +50,8 @@ def parse_args(argv):
     p.add_argument("--foot", type=float, default=None)
     p.add_argument("--rake", type=float, default=None)
     p.add_argument("--key-size", type=float, default=None, help="主光源の大きさ。小さいほど影が硬い")
+    p.add_argument("--pleat-face", type=float, default=None, help="ひだのうち手前を向いた面の割合")
+    p.add_argument("--bounces", type=int, default=None, help="拡散反射の回数")
     p.add_argument("--sheen-gb", type=float, default=None, help="sheen tint の緑と青")
     p.add_argument("--no-valance", action="store_true")
     p.add_argument("--no-trim", action="store_true", help="金の装飾を省く")
@@ -63,29 +65,34 @@ PANEL_W = 3.9  # 1 枚の幅
 PANEL_H = 5.3  # 丈。画面下端より下まで垂らす
 TOP_Z = 5.05  # 吊り元の高さ。画面上端より上に出して、吊り元を見せない
 OVERLAP = 0.12  # 左右が中央で重なる量
-PLEAT_AMP = 0.165  # 吊った状態のひだの深さ（--pleat-amp で上書き）
+PLEAT_AMP = 0.56  # 吊った状態のひだの深さ（--pleat-amp で上書き）
 GATHER = 0.21  # 開ききったとき、幅が何倍まで縮むか
 PULL_OUT = 0.14  # 寄せた束を外へ逃がす量。市販の幕素材は左右に脚を残す
 HEM = 0.11  # 裾の折り返し。重りの代わりに生地を二重にする
 #: 見た目の既定値。--pleat-amp などで上書きできる。
 #: 参考にした素材は谷がほぼ黒まで落ちていて、輝度 30 未満が面積の 83%、
 #: 明暗比 (p95/p05) が 6.7 あった。ここを外すとペラペラに見える。
+#: 到達した値（frame 14 で計測）: 明暗比 6.5 / 暗部 71% / 中央 17.5
+#: 明部 (145,22,26)。参考素材は 6.7 / 83% / 15 / (168,0,20)。
 LOOK = {
-    "exposure": -1.25,
-    "key": 2340.0,
-    "fill": 630.0,
+    "exposure": -2.6,
+    "key": 4200.0,
+    "fill": 30.0,
     "foot": 836.0,
-    "rake": 520.0,
-    "key_size": 4.0,
-    "sheen_gb": 0.105,
+    "rake": 1800.0,
+    "key_size": 0.9,
+    "bounces": 0,
+    "sheen_gb": 0.035,
 }
 
 
 def apply_overrides(args):
-    global PLEAT_AMP
+    global PLEAT_AMP, PLEAT_FACE
     if args.pleat_amp is not None:
         PLEAT_AMP = args.pleat_amp
-    for k in ("exposure", "key", "fill", "foot", "rake", "key_size"):
+    if args.pleat_face is not None:
+        PLEAT_FACE = args.pleat_face
+    for k in ("exposure", "key", "fill", "foot", "rake", "key_size", "bounces"):
         v = getattr(args, k)
         if v is not None:
             LOOK[k] = v
@@ -370,7 +377,7 @@ def make_gold() -> bpy.types.Material:
     nt = mat.node_tree
     bsdf = next(n for n in nt.nodes if n.bl_idname == "ShaderNodeBsdfPrincipled")
     S = {x.identifier: x for x in bsdf.inputs}
-    S["Base Color"].default_value = (0.84, 0.60, 0.22, 1.0)
+    S["Base Color"].default_value = (0.95, 0.70, 0.28, 1.0)
     S["Metallic"].default_value = 1.0
     S["Roughness"].default_value = 0.28
     if "Anisotropic" in S:
@@ -740,7 +747,9 @@ def setup_scene(args):
     scene.cycles.use_denoising = True
     scene.cycles.denoiser = "OPENIMAGEDENOISE"
     scene.cycles.max_bounces = 4
-    scene.cycles.diffuse_bounces = 3
+    # ひだ同士の跳ね返りが谷を起こしてしまう。赤い布は反射率が高いので、
+    # 既定の回数のままだと谷が沈まず、厚みが出ない。
+    scene.cycles.diffuse_bounces = LOOK["bounces"]
     scene.cycles.glossy_bounces = 2
     scene.cycles.transmission_bounces = 1
 
