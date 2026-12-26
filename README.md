@@ -361,6 +361,7 @@ TOut = clamp((comp.RenderEnd - time)    / (OutPct/100 * DUR))
 | `tools/check_templates.py` | Resolve に入れる前にテンプレートを検査する |
 | `tools/check_previews.py` | 書き出した確認用動画が何かを描いているか見る |
 | `tools/measure_intrusion.py` | 素材が実写をどれだけ覆うかを測る |
+| `tools/check_package.py` | 配る .drfx が相手の手元で成立しているか見る |
 | `tools/measure_swing.py` | 幕の裾の横揺れを測る |
 | `tools/preview_motifs.py` | モチーフの形だけを PNG に描いて確かめる |
 
@@ -463,6 +464,20 @@ python3 tools/render_previews.py --only 01 05 # 名前の頭で絞る
 このときフレームは時刻を指定して取り出すこと。`select` フィルタで間引くと、うまく効かなかったときに先頭フレームだけが出てくる。素材はどれも先頭が透明なので、全部「真っ黒」と報告されて意味がなくなる（実際に一度それで 26 本を異常だと誤判定した）。
 
 `preview/` は Git では追跡しない。コンタクトシートは `preview/sheets/` に置いてある。
+
+## 配る前に .drfx を確かめる
+
+```sh
+python3 tools/check_package.py
+```
+
+テンプレートを作る側では動いていても、配る形で欠けがあると相手の手元で初めて壊れる。中身だけを頼りに次を見る。
+
+- 置き場所ごとのテンプレート数
+- すべてにサムネイルが付いているか
+- `setting:/` で参照している仮画像が、そのパスに実在するか
+- **外部への絶対パスが残っていないか。** 手元のロゴを指したまま配ると、相手の環境では何も出ない
+- 使い方が入っているか
 
 ## 素材が本編を邪魔しないかを測る
 
