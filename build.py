@@ -27,6 +27,21 @@ from engine import (
     uc_slider,
     uc_slider_clamped,
 )
+from credits import (
+    add_badge,
+    add_chapter_text,
+    add_credit_roll,
+    add_roll_fade,
+    chapter_controls,
+    credit_controls,
+)
+from cinematic import (
+    add_cine_bars,
+    add_cine_rule,
+    add_cine_text,
+    cine_controls,
+    finish_cine,
+)
 from lowerthirds import (
     add_couple_divider,
     add_lt_plate,
@@ -739,6 +754,148 @@ def name_script():
     return "53 Name Script", t.render()
 
 
+# --------------------------------------- 70番台: シネマ系タイトル
+
+
+def _cine_ctrl(t, *, bars=False, **kw):
+    c, i = cine_controls(**kw)
+    h_c, h_i = _headers(("HdrText", "Title", 9),
+                        ("HdrOrn", "Look", 7 if bars else 6),
+                        ("HdrAnim", "Animation", 4))
+    c.update(h_c)
+    i.update(h_i)
+    t.add("Ctrl", ctrl_tool(c, i, pos=(-1800, -220)))
+    return "Ctrl"
+
+
+def cine_center():
+    """中央に 2 行。下にヘアライン。字面だけで見せる型。"""
+    t = Template("ElegantCineCenter")
+    _cine_ctrl(t)
+    txt = add_cine_text(t)
+    rule = add_cine_rule(t)
+    finish_cine(t, [(txt, None), (rule, "Ctrl.E2*Ctrl.ShowRule")])
+    return "70 Cinematic Center", t.render()
+
+
+def cine_subtitle():
+    """主題を大きく、下に小さく日付と会場。記録映像の冒頭向け。"""
+    t = Template("ElegantCineSubtitle")
+    _cine_ctrl(t, tracking=2.2)
+    txt = add_cine_text(t, title_size=0.090, sub_size=0.021,
+                        title_y=0.555, sub_y=0.405)
+    rule = add_cine_rule(t, y=0.472)
+    finish_cine(t, [(txt, None), (rule, "Ctrl.E2*Ctrl.ShowRule")])
+    return "71 Cinematic Subtitle", t.render()
+
+
+def cine_bars():
+    """上下の黒帯が入り、そのなかに文字。帯は高さ 0 で消せる。"""
+    t = Template("ElegantCineBars")
+    _cine_ctrl(t, bars=True, scale_in=1.045, bars_h=0.09)
+    txt = add_cine_text(t)
+    rule = add_cine_rule(t)
+    bars = add_cine_bars(t)
+    finish_cine(t, [(bars, "Ctrl.B0"), (txt, None),
+                    (rule, "Ctrl.E2*Ctrl.ShowRule")], bars=True)
+    return "72 Cinematic Bars", t.render()
+
+
+# ------------------------- 80/90番台: エンドロール・章扉・バッジ
+
+
+def credit_roll():
+    """下から上へ等速で上がるエンドロール。速さは尺に追従する。"""
+    t = Template("ElegantCreditRoll")
+    c, i = credit_controls()
+    h_c, h_i = _headers(("HdrText", "Credits", 4),
+                        ("HdrOrn", "Look", 1),
+                        ("HdrAnim", "Animation", 4))
+    c.update(h_c)
+    i.update(h_i)
+    t.add("Ctrl", ctrl_tool(c, i, pos=(-1800, -220)))
+    roll = add_credit_roll(t)
+    cut = add_roll_fade(t, roll)
+    add_canvas(t)
+    add_output(t, stack(t, [(cut, "Ctrl.B0")]))
+    t.expose("Ctrl", "HdrText", "Credits")
+    t.expose("CreditText", "StyledText", "Credits")
+    t.expose("CreditText", "Size", "Font Size")
+    t.expose("Ctrl", "LineHeight", "Line Height", default=1.35)
+    t.expose("Ctrl", "RollSpeed", "Speed", default=1.0)
+    t.expose("Ctrl", "HdrOrn", "Look")
+    t.expose("Ctrl", "FadeHeight", "Fade Height", default=0.14)
+    t.expose("Ctrl", "HdrAnim", "Animation")
+    t.expose("Ctrl", "InEnable", "In Animation", default=1)
+    t.expose("Ctrl", "InPct", "In Duration (%)", default=6)
+    t.expose("Ctrl", "OutEnable", "Out Animation", default=1)
+    t.expose("Ctrl", "OutPct", "Out Duration (%)", default=6)
+    return "80 Credit Roll", t.render()
+
+
+def chapter_divider():
+    """章扉。「第 2 部」のような区切り。"""
+    t = Template("ElegantChapter")
+    c, i = chapter_controls()
+    h_c, h_i = _headers(("HdrText", "Chapter", 4),
+                        ("HdrOrn", "Look", 5),
+                        ("HdrAnim", "Animation", 4))
+    c.update(h_c)
+    i.update(h_i)
+    t.add("Ctrl", ctrl_tool(c, i, pos=(-1800, -220)))
+    txt = add_chapter_text(t)
+    rule = add_cine_rule(t, y=0.462)
+    add_canvas(t)
+    add_output(t, stack(t, [(txt, None), (rule, "Ctrl.E2*Ctrl.ShowRule")]))
+    t.expose("Ctrl", "HdrText", "Chapter")
+    t.expose("ChapMain", "StyledText", "Chapter")
+    t.expose("ChapMain", "Font", "Chapter Font", group=11)
+    t.expose("ChapSub", "StyledText", "Sub Label")
+    t.expose("Ctrl", "HdrOrn", "Look")
+    t.expose("Ctrl", "ShowRule", "Show Rule", default=1)
+    t.expose("Ctrl", "RuleWidth", "Rule Width", default=0.19)
+    t.expose("Ctrl", "AccentRed", "Accent Color", group=51)
+    t.expose("Ctrl", "AccentGreen", group=51)
+    t.expose("Ctrl", "AccentBlue", group=51)
+    t.expose("Ctrl", "HdrAnim", "Animation")
+    t.expose("Ctrl", "InEnable", "In Animation", default=1)
+    t.expose("Ctrl", "InPct", "In Duration (%)", default=26)
+    t.expose("Ctrl", "OutEnable", "Out Animation", default=1)
+    t.expose("Ctrl", "OutPct", "Out Duration (%)", default=20)
+    return "90 Chapter Divider", t.render()
+
+
+def dance_badge():
+    """画面隅に小さく出す種目のバッジ。デモの切り替わりで使う。"""
+    t = Template("ElegantDanceBadge")
+    c, i = chapter_controls()
+    h_c, h_i = _headers(("HdrText", "Badge", 3),
+                        ("HdrOrn", "Look", 5),
+                        ("HdrAnim", "Animation", 4))
+    c.update(h_c)
+    i.update(h_i)
+    t.add("Ctrl", ctrl_tool(c, i, pos=(-1800, -220)))
+    txt, rule = add_badge(t)
+    add_canvas(t)
+    add_output(t, stack(t, [(txt, None), (rule, "Ctrl.E1*Ctrl.ShowRule")]))
+    t.expose("Ctrl", "HdrText", "Badge")
+    t.expose("BadgeText", "StyledText", "Label")
+    t.expose("Ctrl", "BadgeSize", "Badge Size", default=1.0)
+    t.expose("Ctrl", "Corner", "Corner (0=TL 1=TR 2=BL 3=BR)", default=3)
+    t.expose("Ctrl", "HdrOrn", "Look")
+    t.expose("Ctrl", "ShowRule", "Show Rule", default=1)
+    t.expose("Ctrl", "AccentRed", "Accent Color", group=51)
+    t.expose("Ctrl", "AccentGreen", group=51)
+    t.expose("Ctrl", "AccentBlue", group=51)
+    t.expose("Ctrl", "RuleWidth", "Rule Width", default=0.19)
+    t.expose("Ctrl", "HdrAnim", "Animation")
+    t.expose("Ctrl", "InEnable", "In Animation", default=1)
+    t.expose("Ctrl", "InPct", "In Duration (%)", default=18)
+    t.expose("Ctrl", "OutEnable", "Out Animation", default=1)
+    t.expose("Ctrl", "OutPct", "Out Duration (%)", default=18)
+    return "91 Dance Badge", t.render()
+
+
 BUILDERS = [
     sprig_large,
     sprig_lower_third,
@@ -761,6 +918,12 @@ BUILDERS = [
     name_couple,
     name_plate,
     name_script,
+    cine_center,
+    cine_subtitle,
+    cine_bars,
+    credit_roll,
+    chapter_divider,
+    dance_badge,
 ]
 
 
