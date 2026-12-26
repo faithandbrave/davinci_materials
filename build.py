@@ -29,6 +29,11 @@ from engine import (
     uc_slider_clamped,
 )
 import transitions
+from lyrics import (
+    add_lyric_text,
+    finish_lyric,
+    lyric_controls,
+)
 from credits import (
     add_badge,
     add_chapter_text,
@@ -1135,6 +1140,28 @@ def logo_disco():
     return "46 Logo Disco", t.render(), "Generators"
 
 
+# ------------------------------- 75: キネティックタイポ（歌詞）
+
+
+def lyric_line():
+    """文字が順に現れる 1 行。歌詞やひとことに使う。
+
+    ここだけは尺で正規化しない。Follower は 1 文字あたりの速さで
+    動く仕組みなので、歌詞ではそのほうが自然になる。
+    """
+    t = Template("ElegantLyricLine")
+    c, i = lyric_controls()
+    h_c, h_i = _headers(("HdrText", "Lyric", 8),
+                        ("HdrOrn", "Motion", 2),
+                        ("HdrAnim", "Animation", 4))
+    c.update(h_c)
+    i.update(h_i)
+    t.add("Ctrl", ctrl_tool(c, i, pos=(-1800, -220), in_pct=20, out_pct=16))
+    txt = add_lyric_text(t)
+    finish_lyric(t, [(txt, "Ctrl.B0")])
+    return "75 Lyric Line", t.render()
+
+
 BUILDERS = [
     sprig_large,
     sprig_lower_third,
@@ -1166,6 +1193,7 @@ BUILDERS = [
     credit_roll,
     chapter_divider,
     dance_badge,
+    lyric_line,
     photo_slide,
     gradient_background,
     *transitions.BUILDERS,
