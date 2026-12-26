@@ -403,6 +403,12 @@ unzip -d /tmp/drfx "/Applications/DaVinci Resolve/DaVinci Resolve.app/Contents/R
 
 `sRender` を `.setting` から作ると Auto Resolution が切れた 320x240 で生成され、シェイプが 1/12 の大きさで描かれる。ドキュメントの既定値（オン）とは違う。`parts.generator_image_tab()` を必ず入れること。
 
+### 無いフォントは代替表示されない
+
+TextPlus に無いフォント名を入れると、Fusion は代替の書体に落とさず、何も描かない。エラーも出ない。実際に存在しない名前を入れて確かめた。
+
+つまり、フォントを前提にしたテンプレートを配ると、その環境にフォントが無い人には「真っ黒の素材」が届く。既定を macOS 標準に揃えたのはこのため。
+
 ### Loader は使える（以前「使えない」と書いていたのは誤り）
 
 ここには以前「Resolve の Loader は EXR 前提で、PNG を渡すと落ちる」と書いていたが、誤診だった。落ちていたのは `Clip` を `Inputs` に書いていたため。正しい書き方は「ロゴアニメーション」の節にまとめてある。テンプレートから画像を読むことはできる。
