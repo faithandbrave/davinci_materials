@@ -98,13 +98,20 @@ TEXT_SHADOW = {
 }
 
 
-def text_shadow(scale: float = 1.0) -> dict:
+def text_shadow(scale: float = 1.0, spread: float = 1.0) -> dict:
     """Text+ の Inputs に混ぜる影の指定を返す。
 
-    scale は影の濃さ。小さい文字ほど埋もれやすいので強めにする。
+    scale は影の濃さ、spread はぼかしの広がり。
+
+    細い筆記体は影を濃くするだけでは足りない。明るい背景の前では
+    線そのものが溶けるので、ぼかしを広げて淡い暈かしにし、
+    文字のまわりをわずかに沈ませる。輪郭を付けるのではなく、
+    背景を少し暗くする方向。素材を目立たせないための選択。
     """
     d = dict(TEXT_SHADOW)
-    d["Alpha4"] = round(min(0.85, TEXT_SHADOW["Alpha4"] * scale), 3)
+    d["Alpha4"] = round(min(0.88, TEXT_SHADOW["Alpha4"] * scale), 3)
+    d["SoftnessX4"] = round(TEXT_SHADOW["SoftnessX4"] * spread, 2)
+    d["SoftnessY4"] = round(TEXT_SHADOW["SoftnessY4"] * spread, 2)
     return {k: I(v) for k, v in d.items()}
 
 
@@ -384,8 +391,9 @@ def add_two_line_text(
             "Green1": I(expr=f"{main}.Green1"),
             "Blue1": I(expr=f"{main}.Blue1"),
             "Alpha1": I(1),
-            # 筆記体は線が細いぶん明るい背景に埋もれやすいので濃いめ
-            **text_shadow(1.4),
+            # 筆記体は線が細く、明るい背景では線そのものが溶ける。
+            # 濃さだけでなくぼかしも広げて、淡い暈かしにする
+            **text_shadow(1.6, 2.4),
         },
         pos=(-220, 60),
     )
