@@ -115,8 +115,9 @@ def add_logo_loader(t, name="Logo", *, ctrl="Ctrl", pos=(-900, 0)):
         "Letterbox",
         {
             "Input": I(op=name),
-            "Width": I(1920),
-            "Height": I(1080),
+            # 実寸は UseFrameFormatSettings に任せる。1920x1080 を
+            # 直接書くと、4K のタイムラインではロゴが半分の大きさで出る。
+            "UseFrameFormatSettings": I(1),
             "Mode": I(1),
             "HiQOnly": I(0),
         },
@@ -675,8 +676,9 @@ def add_photo_frame(t, *, ctrl="Ctrl", pos=(-900, 0)):
         "Letterbox",
         {
             "Input": I(op="Photo"),
-            "Width": I(1920),
-            "Height": I(1080),
+            # 実寸は UseFrameFormatSettings に任せる。1920x1080 を
+            # 直接書くと、4K のタイムラインではロゴが半分の大きさで出る。
+            "UseFrameFormatSettings": I(1),
             "Mode": I(1),
             "HiQOnly": I(0),
         },
@@ -1143,7 +1145,7 @@ def add_logo_bug(t, *, ctrl="Ctrl", pos=(-900, 0)):
     t.tool(
         "LogoBox",
         "Letterbox",
-        {"Input": I(op="Logo"), "Width": I(1920), "Height": I(1080),
+        {"Input": I(op="Logo"), "UseFrameFormatSettings": I(1),
          "Mode": I(1), "HiQOnly": I(0)},
         pos=(pos[0] + 110, pos[1]),
     )
