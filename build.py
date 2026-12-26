@@ -17,16 +17,28 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from engine import I, Ordered, Template, ctrl_tool, uc_label
+from engine import (
+    I,
+    Ordered,
+    Template,
+    ctrl_tool,
+    uc_check,
+    uc_label,
+    uc_slider,
+    uc_slider_clamped,
+)
 from parts import (
     SOFT_GOLD,
     WARM_WHITE,
     add_canvas,
+    add_curtain_halves,
     add_laurel_pair,
     add_output,
     add_rule,
+    add_sparkle,
     add_sprig,
     add_two_line_text,
+    add_velvet,
     add_wreath,
     expose_text_controls,
     ornament_controls,
@@ -304,12 +316,88 @@ def wreath_large():
     return "05 Wreath", t.render()
 
 
+# ----------------------------------------------------- 10 Curtain Reveal
+
+
+def curtain_reveal():
+    """映画館の赤い幕が左右に開き、金のきらきらと 2 行のタイトルが出る。
+
+    タイトルは Show Title のチェックで消せる。ロゴ画像を使う場合は
+    このタイトルを下のトラックに敷いて、ロゴを別クリップで重ねる。
+    """
+    t = Template("CurtainReveal")
+    extra_c = Ordered(
+        {
+            "ShowTitle": uc_check("Show Title", 1),
+            "CurtainRed": uc_slider_clamped("Curtain Color", 0.46, 0, 1),
+            "CurtainGreen": uc_slider_clamped("", 0.035, 0, 1),
+            "CurtainBlue": uc_slider_clamped("", 0.042, 0, 1),
+            "FoldScale": uc_slider("Fold Density", 16, 2, 40),
+            "SparkAmount": uc_slider_clamped("Sparkle Amount", 0.85, 0, 1),
+            "SparkSize": uc_slider("Sparkle Size", 1.0, 0.25, 4),
+        }
+    )
+    extra_i = {
+        "ShowTitle": I(1),
+        "CurtainRed": I(0.46),
+        "CurtainGreen": I(0.035),
+        "CurtainBlue": I(0.042),
+        "FoldScale": I(16),
+        "SparkAmount": I(0.85),
+        "SparkSize": I(1.0),
+    }
+    make_ctrl(t, spread=0.0, scale=1.0, extra_controls=extra_c, extra_inputs=extra_i)
+    add_canvas(t)
+
+    main, script = add_two_line_text(
+        t,
+        color=WARM_WHITE,
+        stage_main=2,
+        stage_script=3,
+        main_y=0.462,
+        script_y=0.602,
+        main_size=0.078,
+    )
+
+    velvet = add_velvet(t)
+    left, right = add_curtain_halves(t, velvet, open_expr="Ctrl.A0*Ctrl.B0")
+    spark = add_sparkle(t)
+
+    top = stack(
+        t,
+        [
+            (main, "Ctrl.E2*Ctrl.ShowTitle"),
+            (script, "Ctrl.E3*Ctrl.ShowTitle"),
+            (spark, "Ctrl.E1*Ctrl.SparkAmount", "Screen"),
+            (left, None),
+            (right, None),
+        ],
+    )
+    add_output(t, top)
+
+    expose_text_controls(t, "Ctrl")
+    t.expose("Ctrl", "ShowTitle", "Show Title", default=1)
+    t.expose("Ctrl", "HdrOrn", "Curtain & Sparkle")
+    t.expose("Ctrl", "CurtainRed", "Curtain Color", group=31, default=0.46)
+    t.expose("Ctrl", "CurtainGreen", group=31, default=0.035)
+    t.expose("Ctrl", "CurtainBlue", group=31, default=0.042)
+    t.expose("Ctrl", "FoldScale", "Fold Density", default=16)
+    t.expose("Ctrl", "SparkAmount", "Sparkle Amount", default=0.85)
+    t.expose("Ctrl", "SparkSize", "Sparkle Size", default=1.0)
+    t.expose("Ctrl", "OrnRed", "Sparkle Color", group=32, default=SOFT_GOLD[0])
+    t.expose("Ctrl", "OrnGreen", group=32, default=SOFT_GOLD[1])
+    t.expose("Ctrl", "OrnBlue", group=32, default=SOFT_GOLD[2])
+    expose_layout_and_anim(t)
+    return "10 Curtain Reveal", t.render()
+
+
 BUILDERS = [
     laurel_large,
     laurel_lower_third,
     vine_divider,
     vine_divider_corner,
     wreath_large,
+    curtain_reveal,
 ]
 
 

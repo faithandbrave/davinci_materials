@@ -31,6 +31,11 @@ def I(value=None, *, expr=None, op=None, src="Output"):
     return Node("Input", f)
 
 
+def fuid(name: str):
+    """ID コンボ / ID マルチボタン用の値。`FuID { "Name" }` と書かれる。"""
+    return Raw('FuID { "%s" }' % name)
+
+
 def poly(points, closed=False):
     """Polyline の値を作る。points は dict のリスト。"""
     pts = []

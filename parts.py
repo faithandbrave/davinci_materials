@@ -23,8 +23,9 @@ Shape まわりの注意（Resolve 21.2.2 で実際にクラッシュを踏ん�
 from __future__ import annotations
 
 import math
+import random
 
-from engine import I, Node, Ordered, uc_slider, uc_slider_clamped
+from engine import I, Node, Ordered, fuid, uc_slider, uc_slider_clamped
 from fusionfmt import Table
 
 #: テンプレートを設計したときの画面アスペクト（16:9）。
@@ -683,16 +684,213 @@ def add_canvas(t, name="Canvas", pos=(-440, -60)):
 
 
 def stack(t, layers, *, start="Canvas", prefix="Mrg", pos=(60, 0)):
-    """[(ツール名, 不透明度の式), ...] を順に Merge で重ねる。"""
+    """レイヤーを順に Merge で重ねる。
+
+    各要素は (ツール名, 不透明度の式) か (ツール名, 不透明度の式, ApplyMode)。
+    """
     below = start
-    for i, (fg, blend) in enumerate(layers, start=1):
+    for i, layer in enumerate(layers, start=1):
+        fg, blend = layer[0], layer[1]
+        mode = layer[2] if len(layer) > 2 else None
         name = f"{prefix}{i}"
         inputs = {"Background": I(op=below), "Foreground": I(op=fg)}
+        if mode:
+            inputs["ApplyMode"] = I(fuid(mode))
         if blend is not None:
             inputs["Blend"] = I(expr=blend)
         t.tool(name, "Merge", inputs, pos=(pos[0], pos[1] + 40 * i))
         below = name
     return below
+
+
+# ------------------------------------------------------------ 赤い幕
+
+
+def add_velvet(t, name="Velvet", *, ctrl="Ctrl", pos=(-900, -200)):
+    """ビロードの縦じわ。FastNoise を縦に強く引き伸ばして作る。"""
+    t.tool(
+        name,
+        "FastNoise",
+        {
+            **generator_image_tab(),
+            "GlobalOut": I(20000),
+            "LockXY": I(0),
+            "XScale": I(expr=f"{ctrl}.FoldScale"),
+            "YScale": I(0.25),
+            "Detail": I(2.5),
+            "Contrast": I(1.35),
+            "Brightness": I(0.05),
+            "Type": I(0),
+            "Color1Red": I(expr=f"{ctrl}.CurtainRed*0.16"),
+            "Color1Green": I(expr=f"{ctrl}.CurtainGreen*0.16"),
+            "Color1Blue": I(expr=f"{ctrl}.CurtainBlue*0.16"),
+            "Color1Alpha": I(1),
+            "Color2Red": I(expr=f"{ctrl}.CurtainRed"),
+            "Color2Green": I(expr=f"{ctrl}.CurtainGreen"),
+            "Color2Blue": I(expr=f"{ctrl}.CurtainBlue"),
+            "Color2Alpha": I(1),
+        },
+        pos=pos,
+    )
+    # 下にいくほど暗くして、布の奥行きを出す
+    shade = f"{name}Shade"
+    t.tool(
+        shade,
+        "Background",
+        {
+            **generator_image_tab(),
+            "GlobalOut": I(20000),
+            "Type": I(fuid("Vertical")),
+            "TopLeftRed": I(1.0),
+            "TopLeftGreen": I(1.0),
+            "TopLeftBlue": I(1.0),
+            "TopLeftAlpha": I(1),
+            "BottomLeftRed": I(0.42),
+            "BottomLeftGreen": I(0.36),
+            "BottomLeftBlue": I(0.36),
+            "BottomLeftAlpha": I(1),
+        },
+        pos=(pos[0], pos[1] + 50),
+    )
+    out = f"{name}Lit"
+    t.tool(
+        out,
+        "Merge",
+        {
+            "Background": I(op=name),
+            "Foreground": I(op=shade),
+            "ApplyMode": I(fuid("Multiply")),
+            "Blend": I(0.9),
+        },
+        pos=(pos[0] + 110, pos[1]),
+    )
+    return out
+
+
+def add_curtain_halves(t, velvet, *, ctrl="Ctrl", open_expr, pos=(-680, -200)):
+    """ビロードを左右に切り分け、外側へ引いて開く。
+
+    マスクは幕と一緒に動かないといけないので、先にマスクで切ってから
+    Transform でずらす。切り抜きは MultiplyByMask に任せる。
+    """
+    names = []
+    for side, cx, sign in (("L", 0.25, -1), ("R", 0.75, 1)):
+        mask = f"Curt{side}Mask"
+        t.tool(
+            mask,
+            "RectangleMask",
+            {"Center": I([cx, 0.5]), "Width": I(0.52), "Height": I(1.04)},
+            pos=(pos[0], pos[1] + 80 * sign),
+        )
+        half = f"Curt{side}"
+        t.tool(
+            half,
+            "BrightnessContrast",
+            {
+                "Input": I(op=velvet),
+                "EffectMask": I(op=mask, src="Mask"),
+                "MultiplyByMask": I(1),
+            },
+            pos=(pos[0] + 110, pos[1] + 80 * sign),
+        )
+        xf = f"Curt{side}Xf"
+        t.tool(
+            xf,
+            "Transform",
+            {
+                "Input": I(op=half),
+                "Center": I(expr=f"Point(0.5{'+' if sign > 0 else '-'}1.02*({open_expr}), 0.5)"),
+            },
+            pos=(pos[0] + 220, pos[1] + 80 * sign),
+        )
+        names.append(xf)
+    return names
+
+
+def add_sparkle(
+    t,
+    name="Spark",
+    *,
+    ctrl="Ctrl",
+    count=36,
+    seed=20261226,
+    spread_x=0.46,
+    spread_y=0.27,
+    size_min=0.006,
+    size_max=0.021,
+    pos=(-900, 420),
+):
+    """金色のきらきら。4 条の光を持つ星をばらまき、各自の周期で瞬かせる。
+
+    ノイズを閾値で抜く方法だと、峰の広がりがそのまま出て絨毯のようになる。
+    星を個別に置くほうが形も密度も狙いどおりになり、速度も読みやすい。
+    """
+    rnd = random.Random(seed)
+    stars = []
+    for i in range(count):
+        x = rnd.uniform(-spread_x, spread_x)
+        y = rnd.uniform(-spread_y, spread_y)
+        size = rnd.uniform(size_min, size_max)
+        angle = rnd.uniform(0, 90)
+        # 瞬きの速さと位相を星ごとにずらす。sin の山だけを使い、
+        # 3 乗して「ふっと光る」感じにする。
+        speed = rnd.uniform(0.09, 0.22)
+        phase = rnd.uniform(0, 6.283)
+        star = f"{name}{i}"
+        t.tool(
+            star,
+            "sStar",
+            {
+                "Points": I(4),
+                "Depth": I(0.075),
+                "Width": I(expr=f"{size:.5f}*{ctrl}.SparkSize"),
+                "Height": I(expr=f"{size:.5f}*{ctrl}.SparkSize"),
+                "Translate.X": I(x),
+                "Translate.Y": I(y),
+                "Angle": I(angle),
+                "Solid": I(1),
+                "Opacity": I(
+                    expr=f"max(0,sin(time*{speed:.4f}+{phase:.4f}))^3"
+                ),
+                "Red": I(expr=f"{ctrl}.OrnRed"),
+                "Green": I(expr=f"{ctrl}.OrnGreen"),
+                "Blue": I(expr=f"{ctrl}.OrnBlue"),
+                "Alpha": I(1),
+            },
+            pos=(pos[0] + 45 * i, pos[1]),
+        )
+        stars.append(star)
+
+    merged = f"{name}Shapes"
+    t.tool(
+        merged,
+        "sMerge",
+        {f"Input{i}": I(op=s) for i, s in enumerate(stars, start=1)},
+        pos=(pos[0] + 45 * (count + 1), pos[1]),
+    )
+    render = f"{name}Render"
+    t.tool(
+        render,
+        "sRender",
+        {"Input": I(op=merged), **generator_image_tab()},
+        pos=(pos[0] + 45 * (count + 2), pos[1]),
+    )
+    glow = f"{name}Glow"
+    t.tool(
+        glow,
+        "Glow",
+        {
+            "Input": I(op=render),
+            "XGlowSize": I(7),
+            "Glow": I(0.62),
+            "GreenScale": I(0.86),
+            "BlueScale": I(0.52),
+            # Glow の Blend は既定が 0.2 なので明示する
+            "BlendClone": I(1.0),
+        },
+        pos=(pos[0] + 45 * (count + 3), pos[1]),
+    )
+    return glow
 
 
 def add_output(t, src, *, pos=(240, 0), name="OutXf"):
