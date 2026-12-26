@@ -89,7 +89,12 @@ Effects ライブラリの 3 か所に **Elegant Dance** として並ぶ。
 
 ### フォント
 
-**Snell Roundhand**（筆記体）、**Didot**（セリフ体）、**ヒラギノ明朝**（章扉の日本語）を使う。いずれも macOS に標準で入っているので、何も入れなくてよい。
+**Snell Roundhand**（筆記体）、**Didot**（セリフ体）、**ヒラギノ明朝**（章扉の日本語）を使う。いずれも macOS に標準で入っているので、Mac なら何も入れなくてよい。
+
+> **Windows の場合**
+> この 3 つはいずれも Windows にはない。文字を使うテンプレート（タイトル、名前テロップ、シネマ系、章扉、歌詞、エンドロール）は、Inspector の **Font** を手持ちの書体に変えてから使う。ロゴ・重ねるエフェクト・トランジション・赤い幕は文字を使わないので、そのまま動く。
+>
+> 近い印象になる Windows の書体は、セリフ体なら Georgia か Constantia、筆記体なら Segoe Script。Google Fonts の **Playfair Display** と **Great Vibes** を入れると、Mac で作ったものにいちばん近くなる。
 
 別の書体にしたいときは Inspector の Font を変える。**Playfair Display**（<https://fonts.google.com/specimen/Playfair+Display>）に替えると、やや現代的な印象になる。フォントを新しく入れたあとは Resolve を再起動すること。起動中に入れたものは一覧に出ない。
 

@@ -94,7 +94,7 @@ SNS 向けの縦型でもそのまま使える。シェイプ座標はフレー�
 | Blender | 5.0.1 で確認。赤い幕の素材を作り直すときだけ必要で、テンプレートを使うだけなら要らない |
 | ffmpeg | 連番 PNG を ProRes 4444 にまとめるときだけ必要。Homebrew で入る |
 | Pillow | `tools/preview_motifs.py` でモチーフの形を確認するときだけ必要 |
-| OS | macOS で確認（Apple Silicon）。テンプレート自体は OS 非依存だが、`build.py` の既定の配置先は macOS のパス |
+| OS | macOS で確認（Apple Silicon）。`.setting` の形式は OS 非依存だが、既定のフォント 3 つがいずれも macOS 専用なので、Windows では文字を使うテンプレートの Font を差し替える必要がある（`GUIDE.md` に書いた）。`build.py` の既定の配置先も macOS のパス |
 | Python | 3.9 以降。`build.py` は標準ライブラリのみで動く |
 | フォント | Snell Roundhand（筆記体）と Didot（セリフ体）。どちらも macOS 標準なので追加の導入は要らない。Inspector で別のフォントに変えてもよい |
 | 想定フレームサイズ | 16:9。Shape 座標がフレーム幅基準のため、他のアスペクトでは装飾の縦位置がずれる |
