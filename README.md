@@ -19,21 +19,33 @@ DaVinci Resolve 用のタイトル素材。社交ダンスのイベント（夫�
 
 Snell Roundhand は macOS に標準で入っている。Playfair Display は Google Fonts から入手できる。
 
-## 使い方
+## インストール
+
+この Mac の DaVinci Resolve に入れるだけなら、1 コマンドで済む。
 
 ```sh
-python3 build.py
+./install.sh            # フォントを確認してテンプレートを入れる
+./install.sh --check    # 何も書かずに、入るかどうかだけ見る
+./install.sh --drfx     # 配布用の .drfx も作る
 ```
 
-書き出し先（既定）:
+やっていることは 3 つで、個別にも叩ける。
+
+| 段 | コマンド | 内容 |
+|---|---|---|
+| 1 | `tools/install_fonts.sh` | Snell Roundhand と Playfair Display を確認し、足りなければ入れる |
+| 2 | `python3 build.py` | `.setting` を生成して Resolve のテンプレート置き場へ直接書く |
+| 3 | `python3 tools/make_drfx.py` | 配布用の `.drfx` を作る（人に渡すときだけ） |
+
+テンプレートの入れ先:
 
 ```
 ~/Library/Application Support/Blackmagic Design/DaVinci Resolve/Fusion/Templates/Edit/Titles/Elegant Dance/
 ```
 
-Resolve はテンプレートの追加をホットリロードする。書き出せば Effects ライブラリの **Titles > Elegant Dance** にすぐ出るので、再起動は要らない。
+Resolve はテンプレートの追加をホットリロードするので、置けば Effects ライブラリの **Titles > Elegant Dance** にすぐ出る。ただしフォントを新しく入れた場合は、一覧が更新されないので Resolve を再起動すること。
 
-タイムラインに置いたら、Inspector で文字・フォント・色・位置と、装飾のモチーフ、In / Out のオン・オフと長さ（%）を変えられる。
+赤い幕のクリップ（`media/curtain_open_1080.mov`）はテンプレートではないので、メディアプールに読み込んで、ロゴやタイトルの上のトラックに置く。**クリップ属性の Alpha Mode を Straight にすること。** Blender はアルファをストレートで書くので、ここを間違えると動く縁すべてに暗い縁取りが出る。
 
 ## 収録しているタイトル
 
