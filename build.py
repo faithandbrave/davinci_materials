@@ -66,6 +66,8 @@ from logos import (
     logo_controls,
 )
 from overlays import (
+    add_gradient_bg,
+    bg_controls,
     add_bokeh,
     add_bubbles,
     add_petals,
@@ -932,6 +934,50 @@ def photo_slide():
     return "60 Photo Slide", t.render(), "Generators"
 
 
+# ------------------------------------------- 25: 不透明な背景
+
+
+def gradient_background():
+    """中央が明るい、不透明な地。タイトルやエンドロールの下に敷く。
+
+    いまの重ねる素材はすべて透過で、下に敷く絵がない。
+    タイトル単体のカット、エンドロールの地、PV の冒頭で毎回要る。
+    """
+    t = Template("ElegantBackdrop", category="Generators")
+    c, i = bg_controls()
+    h_c, h_i = _headers(("HdrOrn", "Backdrop", 6),
+                        ("HdrText", "Particles", 6),
+                        ("HdrAnim", "Animation", 4))
+    c.update(h_c)
+    i.update(h_i)
+    t.add("Ctrl", ctrl_tool(c, i, pos=(-3200, -220)))
+    bg = add_gradient_bg(t)
+    spark = add_sparkle_field(t, count=34)
+    add_canvas(t)
+    add_output(t, stack(t, [(bg, "Ctrl.E0"),
+                            (spark, "Ctrl.E0*Ctrl.Amount", "Screen")]))
+    t.expose("Ctrl", "HdrOrn", "Backdrop")
+    t.expose("Ctrl", "InnerRed", "Center Color", group=41)
+    t.expose("Ctrl", "InnerGreen", group=41)
+    t.expose("Ctrl", "InnerBlue", group=41)
+    t.expose("Ctrl", "OuterRed", "Edge Color", group=42)
+    t.expose("Ctrl", "OuterGreen", group=42)
+    t.expose("Ctrl", "OuterBlue", group=42)
+    t.expose("Ctrl", "HdrText", "Particles")
+    t.expose("Ctrl", "Amount", "Particles", default=0.5)
+    t.expose("Ctrl", "Size", "Size", default=1.0)
+    t.expose("Ctrl", "Speed", "Speed", default=1.0)
+    t.expose("Ctrl", "TintRed", "Particle Color", group=43)
+    t.expose("Ctrl", "TintGreen", group=43)
+    t.expose("Ctrl", "TintBlue", group=43)
+    t.expose("Ctrl", "HdrAnim", "Animation")
+    t.expose("Ctrl", "InEnable", "In Animation", default=1)
+    t.expose("Ctrl", "InPct", "In Duration (%)", default=10)
+    t.expose("Ctrl", "OutEnable", "Out Animation", default=1)
+    t.expose("Ctrl", "OutPct", "Out Duration (%)", default=10)
+    return "25 Backdrop", t.render(), "Generators"
+
+
 BUILDERS = [
     sprig_large,
     sprig_lower_third,
@@ -961,6 +1007,7 @@ BUILDERS = [
     chapter_divider,
     dance_badge,
     photo_slide,
+    gradient_background,
 ]
 
 

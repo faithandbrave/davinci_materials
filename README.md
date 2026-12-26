@@ -29,7 +29,7 @@ DaVinci Resolve 用の映像素材。社交ダンスのイベント（夫婦の�
 
 ### まだ手を付けていないもの
 
-- トランジション（`Edit/Transitions/` への書き出し経路から要る）
+- トランジション（`Edit/Transitions/` への書き出し経路から要る）。出荷テンプレートを調べた限り、必要なのは `MainInput1` / `MainInput2`（下と上のクリップ）と `MainOutput1` の `InstanceInput` / `InstanceOutput`、そして `Dissolve` を進行で動かす仕掛け。進行は `LUTBezier` のキーフレームで与えており、こちらの In/Out と同じく `comp.RenderStart` / `comp.RenderEnd` で正規化すれば式でも書けるはず
 - 不透明な背景ループ（いまの重ねる素材は全部透過で、下に敷く絵がない）
 - 9:16 の縦フレーム対応（シェイプ座標がフレーム幅基準なので、縦では装飾の縦位置がずれる）
 

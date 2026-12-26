@@ -394,3 +394,117 @@ def finish_overlay(t, src, blend, *, label="Overlay"):
     top = stack(t, [(src, blend)])
     add_output(t, top)
     expose_overlay(t, label=label)
+
+
+# --------------------------------------------------- 不透明な背景
+
+#: 背景の既定色。深い葡萄酒色から黒へ落とす。
+#: 赤い幕と並べても喧嘩せず、金色の装飾が沈まない明度に取る。
+BG_INNER = (0.145, 0.034, 0.055)
+BG_OUTER = (0.012, 0.008, 0.013)
+
+
+def bg_controls(*, inner=BG_INNER, outer=BG_OUTER, amount=0.5):
+    ir, ig, ib = inner
+    orr, og, ob = outer
+    controls = Ordered(
+        {
+            "InnerRed": uc_slider_clamped("Center Color", ir, 0, 1),
+            "InnerGreen": uc_slider_clamped("", ig, 0, 1),
+            "InnerBlue": uc_slider_clamped("", ib, 0, 1),
+            "OuterRed": uc_slider_clamped("Edge Color", orr, 0, 1),
+            "OuterGreen": uc_slider_clamped("", og, 0, 1),
+            "OuterBlue": uc_slider_clamped("", ob, 0, 1),
+            "Amount": uc_slider_clamped("Particles", amount, 0, 1),
+            "Speed": uc_slider("Speed", 1.0, 0.1, 4),
+            "Size": uc_slider("Size", 1.0, 0.1, 4),
+            "TintRed": uc_slider_clamped("Particle Color", SOFT_GOLD[0], 0, 1),
+            "TintGreen": uc_slider_clamped("", SOFT_GOLD[1], 0, 1),
+            "TintBlue": uc_slider_clamped("", SOFT_GOLD[2], 0, 1),
+        }
+    )
+    inputs = {
+        "InnerRed": I(ir), "InnerGreen": I(ig), "InnerBlue": I(ib),
+        "OuterRed": I(orr), "OuterGreen": I(og), "OuterBlue": I(ob),
+        "Amount": I(amount), "Speed": I(1.0), "Size": I(1.0),
+        "TintRed": I(SOFT_GOLD[0]), "TintGreen": I(SOFT_GOLD[1]),
+        "TintBlue": I(SOFT_GOLD[2]),
+    }
+    return controls, inputs
+
+
+def add_gradient_bg(t, *, ctrl="Ctrl", pos=(-2600, -400)):
+    """中央が明るい放射グラデーションの、不透明な地。
+
+    いまの重ねる素材はすべて透過で、下に敷く絵がない。タイトル単体の
+    カット、エンドロールの地、PV の冒頭で毎回これが要る。
+
+    実写の上に重ねないので、少し動いても邪魔にはならない。
+    """
+    import fusionfmt
+
+    t.tool(
+        "BgBase",
+        "Background",
+        {
+            **generator_image_tab(),
+            "GlobalOut": I(20000),
+            "Type": I(__import__("engine").fuid("Gradient")),
+            "GradientType": I(__import__("engine").fuid("Radial")),
+            "Start": I(expr="Point(0.5, 0.5)"),
+            "End": I(expr="Point(1.02, 0.5)"),
+            "Gradient": I(
+                fusionfmt.Raw(
+                    "Gradient {\n"
+                    "\t\t\t\t\t\t\t\tColors = {\n"
+                    "\t\t\t\t\t\t\t\t\t[0] = { 1, 1, 1, 1 },\n"
+                    "\t\t\t\t\t\t\t\t\t[1] = { 0, 0, 0, 1 }\n"
+                    "\t\t\t\t\t\t\t\t}\n"
+                    "\t\t\t\t\t\t\t}"
+                )
+            ),
+        },
+        pos=pos,
+    )
+    # 白黒のグラデーションを 2 色の間で読み替える。
+    # グラデーションの色をそのまま式にできないので、
+    # 外側の色を敷いて中央の色を白黒マスクで乗せる。
+    t.tool(
+        "BgOuter",
+        "Background",
+        {
+            **generator_image_tab(),
+            "GlobalOut": I(20000),
+            "TopLeftRed": I(expr=f"{ctrl}.OuterRed"),
+            "TopLeftGreen": I(expr=f"{ctrl}.OuterGreen"),
+            "TopLeftBlue": I(expr=f"{ctrl}.OuterBlue"),
+            "TopLeftAlpha": I(1),
+        },
+        pos=(pos[0], pos[1] + 80),
+    )
+    t.tool(
+        "BgInner",
+        "Background",
+        {
+            **generator_image_tab(),
+            "GlobalOut": I(20000),
+            "TopLeftRed": I(expr=f"{ctrl}.InnerRed"),
+            "TopLeftGreen": I(expr=f"{ctrl}.InnerGreen"),
+            "TopLeftBlue": I(expr=f"{ctrl}.InnerBlue"),
+            "TopLeftAlpha": I(1),
+        },
+        pos=(pos[0], pos[1] + 160),
+    )
+    t.tool(
+        "BgMix",
+        "Merge",
+        {
+            "Background": I(op="BgOuter"),
+            "Foreground": I(op="BgInner"),
+            "EffectMask": I(op="BgBase"),
+            # 白黒のグラデーションを輝度で読む
+            "MaskChannel": I(5),
+        },
+        pos=(pos[0] + 120, pos[1] + 80),
+    )
+    return "BgMix"
