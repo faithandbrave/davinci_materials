@@ -35,7 +35,15 @@ from __future__ import annotations
 
 import math
 
-from engine import I, Node, Ordered, uc_check, uc_slider, uc_slider_clamped
+from engine import (
+    DUR,
+    I,
+    Node,
+    Ordered,
+    uc_check,
+    uc_slider,
+    uc_slider_clamped,
+)
 from parts import (
     SOFT_GOLD,
     add_canvas,
@@ -573,3 +581,93 @@ def add_split(t, logo_xf, *, ctrl="Ctrl", amount=0.022, pos=(-600, 260)):
         pos=(pos[0] + 330, pos[1]),
     )
     return "SplitOut"
+
+
+# --------------------------------------------- 写真スライドショー枠
+
+
+def add_photo_frame(t, *, ctrl="Ctrl", pos=(-900, 0)):
+    """写真を 1 枚読んで、ゆっくり寄る（または引く）枠。
+
+    教室の PV では「過去の写真を数枚」が定番で、Resolve 側で Transform に
+    キーを打つより、寄り量と向きを Inspector で選べるほうが速い。
+
+    寄り量の既定は 1.00→1.05 と小さくする。長尺で強く寄ると酔う。
+    """
+    t.tool(
+        "Photo",
+        "Loader",
+        {"Clip1.PNGFormat.PostMultiply": I(1)},
+        pos=pos,
+        Clips=logo_clip(),
+    )
+    # 写真は画面を埋めたいので、Letterbox ではなく画面サイズへ伸ばす。
+    # Mode 2 は内側に収める（余白が出る）のではなく外側に合わせる。
+    t.tool(
+        "PhotoFit",
+        "Letterbox",
+        {
+            "Input": I(op="Photo"),
+            "Width": I(1920),
+            "Height": I(1080),
+            "Mode": I(0),
+            "HiQOnly": I(0),
+        },
+        pos=(pos[0] + 110, pos[1]),
+    )
+    prog = f"(time-comp.RenderStart)/max(1,{DUR}-1)"
+    t.tool(
+        "PhotoXf",
+        "Transform",
+        {
+            "Input": I(op="PhotoFit"),
+            # Direction が 0 なら寄る、1 なら引く
+            "Size": I(
+                expr=f"{ctrl}.PhotoSize*(1+{ctrl}.Zoom*"
+                     f"({prog}*(1-2*{ctrl}.Direction)+{ctrl}.Direction))"
+            ),
+            "Center": I(
+                expr=f"Point(0.5+{ctrl}.PanX*({prog}-0.5),"
+                     f" 0.5+{ctrl}.PanY*({prog}-0.5))"
+            ),
+        },
+        pos=(pos[0] + 220, pos[1]),
+    )
+    return "PhotoXf"
+
+
+def add_photo_border(t, src, *, ctrl="Ctrl", pos=(-400, 200)):
+    """写真のまわりの細い白縁。Border で 0 にすれば消える。"""
+    t.tool(
+        "PhotoBorder",
+        "Rectangle",
+        {
+            "Width": I(expr=f"0.86*{ctrl}.FrameScale"),
+            "Height": I(expr=f"0.86*{ctrl}.FrameScale"),
+            "BorderWidth": I(expr=f"0.004*{ctrl}.Border"),
+            "Solid": I(0),
+            "Level": I(1),
+        },
+        pos=pos,
+    )
+    return "PhotoBorder"
+
+
+def photo_controls(*, zoom=0.05, size=1.0):
+    controls = Ordered(
+        {
+            "PhotoSize": uc_slider("Photo Size", size, 0.2, 3.0),
+            "Zoom": uc_slider_clamped("Zoom Amount", zoom, 0, 0.4),
+            "Direction": uc_slider_clamped("Direction (0=In 1=Out)", 0, 0, 1),
+            "PanX": uc_slider("Pan X", 0.0, -0.3, 0.3),
+            "PanY": uc_slider("Pan Y", 0.0, -0.3, 0.3),
+        }
+    )
+    inputs = {
+        "PhotoSize": I(size),
+        "Zoom": I(zoom),
+        "Direction": I(0),
+        "PanX": I(0.0),
+        "PanY": I(0.0),
+    }
+    return controls, inputs

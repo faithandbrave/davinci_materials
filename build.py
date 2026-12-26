@@ -54,6 +54,8 @@ from logos import (
     add_cinematic,
     add_logo_loader,
     add_logo_shadow,
+    add_photo_frame,
+    photo_controls,
     add_rays,
     add_rule_pair,
     add_shine,
@@ -896,6 +898,40 @@ def dance_badge():
     return "91 Dance Badge", t.render()
 
 
+# ------------------------------------- 60番台: 写真スライドショー枠
+
+
+def photo_slide():
+    """写真を 1 枚読んで、ゆっくり寄る（または引く）。
+
+    教室の PV では「過去の写真を数枚」が定番。Resolve 側で Transform に
+    キーを打つより、寄り量と向きを Inspector で選べるほうが速い。
+    """
+    t = Template("ElegantPhotoSlide", category="Generators")
+    c, i = photo_controls()
+    h_c, h_i = _headers(("HdrText", "Photo", 6),
+                        ("HdrAnim", "Animation", 4))
+    c.update(h_c)
+    i.update(h_i)
+    t.add("Ctrl", ctrl_tool(c, i, pos=(-1800, -220)))
+    xf = add_photo_frame(t)
+    add_canvas(t)
+    add_output(t, stack(t, [(xf, "Ctrl.E0")]))
+    t.expose("Ctrl", "HdrText", "Photo")
+    t.expose("Photo", "Clip", "Photo")
+    t.expose("Ctrl", "PhotoSize", "Photo Size", default=1.0)
+    t.expose("Ctrl", "Zoom", "Zoom Amount", default=0.05)
+    t.expose("Ctrl", "Direction", "Direction (0=In 1=Out)", default=0)
+    t.expose("Ctrl", "PanX", "Pan X", default=0.0)
+    t.expose("Ctrl", "PanY", "Pan Y", default=0.0)
+    t.expose("Ctrl", "HdrAnim", "Animation")
+    t.expose("Ctrl", "InEnable", "In Animation", default=1)
+    t.expose("Ctrl", "InPct", "In Duration (%)", default=12)
+    t.expose("Ctrl", "OutEnable", "Out Animation", default=1)
+    t.expose("Ctrl", "OutPct", "Out Duration (%)", default=12)
+    return "60 Photo Slide", t.render(), "Generators"
+
+
 BUILDERS = [
     sprig_large,
     sprig_lower_third,
@@ -924,6 +960,7 @@ BUILDERS = [
     credit_roll,
     chapter_divider,
     dance_badge,
+    photo_slide,
 ]
 
 

@@ -47,11 +47,23 @@ JOBS = [
     ("36 Logo Slide", None, "36_logo_slide"),
     ("40 Logo Cinematic", None, "40_logo_cinematic"),
     ("41 Logo Street", None, "41_logo_street"),
+    ("50 Name Simple", None, "50_name_simple"),
+    ("51 Name Couple", None, "51_name_couple"),
+    ("52 Name Plate", None, "52_name_plate"),
+    ("53 Name Script", None, "53_name_script"),
+    ("60 Photo Slide", None, "60_photo_slide"),
+    ("70 Cinematic Center", None, "70_cine_center"),
+    ("71 Cinematic Subtitle", None, "71_cine_subtitle"),
+    ("72 Cinematic Bars", None, "72_cine_bars"),
+    ("80 Credit Roll", None, "80_credit_roll"),
+    ("90 Chapter Divider", None, "90_chapter"),
+    ("91 Dance Badge", None, "91_badge"),
 ]
 
 #: Generators は InsertFusionGeneratorIntoTimeline で入れる。
 #: Titles と API が違うので、名前の頭で振り分ける。
-GENERATORS = {"10", "20", "21", "22", "23", "30", "31", "32", "35", "36", "40", "41"}
+GENERATORS = {"10", "20", "21", "22", "23", "30", "31", "32",
+              "35", "36", "40", "41", "60"}
 
 
 def connect():

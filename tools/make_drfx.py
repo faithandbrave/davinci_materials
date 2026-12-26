@@ -53,7 +53,8 @@ THUMB_MOTIF = {
     "05 Wreath": 2,
 }
 #: Generators は Titles と入れ方の API が違う
-GENERATORS = {"10", "20", "21", "22", "23", "30", "31", "32", "35", "36", "40", "41"}
+GENERATORS = {"10", "20", "21", "22", "23", "30", "31", "32",
+              "35", "36", "40", "41", "60"}
 
 
 def build_settings(stage: str):
