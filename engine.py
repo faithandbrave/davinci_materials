@@ -176,6 +176,12 @@ def ctrl_tool(extra_controls=None, extra_inputs=None, pos=(-330, -110),
     }
     controls["TIn"] = uc_hidden("TIn")
     controls["TOut"] = uc_hidden("TOut")
+    # 実際のフレームの縦横比。Canvas は UseFrameFormatSettings を立てて
+    # あるので、Width/Height はコンプの実寸を返す（16:9 なら 1.778、
+    # 9:16 なら 0.5625）。シェイプ座標はフレーム幅が基準なので、
+    # 縦位置をここで割れば縦フレームでも同じ場所に出る。
+    controls["FrameAspect"] = uc_hidden("FrameAspect")
+    inputs["FrameAspect"] = I(expr="Canvas.Width/Canvas.Height")
 
     # 生の進行値 (PI/PO) を先に出してから、イージングを別の入力でかける。
     # 1 つの式に押し込むと smootherstep で 4 回展開されて式が長くなるため。

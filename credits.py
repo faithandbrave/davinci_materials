@@ -292,7 +292,7 @@ def add_badge(t, *, ctrl="Ctrl", label="WALTZ", pos=(-1200, 0)):
             "Height": I(0.0016),
             "Translate.X": I(expr=f"({cx})-0.5"),
             "Translate.Y": I(
-                expr=f"(({cy})-0.021*{ctrl}.BadgeSize-0.5)/{ASPECT:.6f}"
+                expr=f"(({cy})-0.021*{ctrl}.BadgeSize-0.5)/{ctrl}.FrameAspect"
             ),
             "Solid": I(1),
             "AllowCombining": I(0),

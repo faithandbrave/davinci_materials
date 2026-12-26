@@ -149,7 +149,7 @@ def add_lt_rule(t, *, ctrl="Ctrl", stage=2, thick=0.0016, pos=(-1200, 300)):
             "Translate.X": I(
                 expr=f"{x0}+({half}*{g})*(1-2*{ctrl}.Side)"
             ),
-            "Translate.Y": I(expr=f"({ctrl}.PosY-0.5)/{ASPECT:.6f}"),
+            "Translate.Y": I(expr=f"({ctrl}.PosY-0.5)/{ctrl}.FrameAspect"),
             "Solid": I(1),
             "AllowCombining": I(0),
             **_accent(ctrl),
@@ -176,7 +176,7 @@ def add_lt_plate(t, *, ctrl="Ctrl", stage=2, pos=(-1200, 460)):
                 expr=side_x(ctrl, -0.385, 0.385)
                 + f"+(({ctrl}.RuleWidth+0.10)/2*{g})*(1-2*{ctrl}.Side)"
             ),
-            "Translate.Y": I(expr=f"({ctrl}.PosY+0.012-0.5)/{ASPECT:.6f}"),
+            "Translate.Y": I(expr=f"({ctrl}.PosY+0.012-0.5)/{ctrl}.FrameAspect"),
             "Solid": I(1),
             "AllowCombining": I(0),
             "Red": I(0.03), "Green": I(0.03), "Blue": I(0.04),
@@ -219,7 +219,7 @@ def add_couple_divider(t, *, ctrl="Ctrl", stage=2, pos=(-1200, 620)):
             # Side で決まる端を基準にしているので、ここも合わせる。
             "Center": I(
                 expr=f"Point({side_x(ctrl, -0.325, 0.325)},"
-                     f" ({ctrl}.PosY+0.047-0.5)/{ASPECT:.6f})"
+                     f" ({ctrl}.PosY+0.047-0.5)/{ctrl}.FrameAspect)"
             ),
             **_accent(ctrl),
         },

@@ -47,6 +47,9 @@ JOBS = [
     ("36 Logo Slide", None, "36_logo_slide"),
     ("40 Logo Cinematic", None, "40_logo_cinematic"),
     ("41 Logo Street", None, "41_logo_street"),
+    ("42 Logo Reveal", None, "42_logo_reveal"),
+    ("45 Logo Neon", None, "45_logo_neon"),
+    ("46 Logo Disco", None, "46_logo_disco"),
     ("50 Name Simple", None, "50_name_simple"),
     ("51 Name Couple", None, "51_name_couple"),
     ("52 Name Plate", None, "52_name_plate"),
@@ -63,7 +66,7 @@ JOBS = [
 #: Generators は InsertFusionGeneratorIntoTimeline で入れる。
 #: Titles と API が違うので、名前の頭で振り分ける。
 GENERATORS = {"10", "20", "21", "22", "23", "30", "31", "32",
-              "35", "36", "40", "41", "60"}
+              "35", "36", "40", "41", "42", "45", "46", "60"}
 
 
 def connect():

@@ -150,7 +150,7 @@ def add_cine_bars(t, *, ctrl="Ctrl", stage=0, pos=(-1200, 480)):
                 "Height": I(expr=f"{ctrl}.BarHeight*2"),
                 "Translate.X": I(0.0),
                 "Translate.Y": I(
-                    expr=f"{sign}*(0.5/{ASPECT:.6f}+{ctrl}.BarHeight"
+                    expr=f"{sign}*(0.5/{ctrl}.FrameAspect+{ctrl}.BarHeight"
                          f"-{ctrl}.BarHeight*{ctrl}.A{stage})"
                 ),
                 "Solid": I(1),
