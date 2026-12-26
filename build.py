@@ -141,7 +141,8 @@ STD_HEADERS = (
 
 
 def make_ctrl(t, *, spread=0.235, scale=1.0, motif=False,
-              extra_controls=None, extra_inputs=None):
+              extra_controls=None, extra_inputs=None,
+              in_pct=25, out_pct=25):
     """Ctrl ツールを作って登録する（タイミング + 装飾 + 見出し）。"""
     c, i = ornament_controls(spread=spread, scale=scale)
     if motif:
@@ -155,7 +156,7 @@ def make_ctrl(t, *, spread=0.235, scale=1.0, motif=False,
         c.update(extra_controls)
     if extra_inputs:
         i.update(extra_inputs)
-    t.add("Ctrl", ctrl_tool(c, i))
+    t.add("Ctrl", ctrl_tool(c, i, in_pct=in_pct, out_pct=out_pct))
     return "Ctrl"
 
 
@@ -176,26 +177,27 @@ def expose_ornament(t, ctrl="Ctrl", *, label="Ornament", spread=0.235, scale=1.0
     t.expose(ctrl, "OrnBlue", group=21, default=SOFT_GOLD[2])
 
 
-def expose_layout_and_anim(t, ctrl="Ctrl", out="OutXf"):
+def expose_layout_and_anim(t, ctrl="Ctrl", out="OutXf", *,
+                           in_pct=25, out_pct=25):
     t.expose(ctrl, "HdrLayout", "Layout")
     t.expose(out, "Center", "Position")
     t.expose(out, "Size", "Scale")
     t.expose(ctrl, "HdrAnim", "Animation")
     t.expose(ctrl, "InEnable", "In Animation", default=1)
-    t.expose(ctrl, "InPct", "In Duration (%)", default=25)
+    t.expose(ctrl, "InPct", "In Duration (%)", default=in_pct)
     t.expose(ctrl, "OutEnable", "Out Animation", default=1)
-    t.expose(ctrl, "OutPct", "Out Duration (%)", default=25)
+    t.expose(ctrl, "OutPct", "Out Duration (%)", default=out_pct)
 
 
 def finish(t, layers, *, spread=0.235, scale=1.0, motif=False,
-           show_spread=True):
+           show_spread=True, in_pct=25, out_pct=25):
     """レイヤーを重ねて出口をつくり、Inspector への公開をまとめて行う。"""
     top = stack(t, layers)
     add_output(t, top)
     expose_text_controls(t, "Ctrl")
     expose_ornament(t, spread=spread, scale=scale, motif=motif,
                     show_spread=show_spread)
-    expose_layout_and_anim(t)
+    expose_layout_and_anim(t, in_pct=in_pct, out_pct=out_pct)
 
 
 # ------------------------------------------------------------- 01 Laurel
@@ -448,7 +450,10 @@ def curtain_reveal():
         "SparkAmount": I(0.85),
         "SparkSize": I(1.0),
     }
-    make_ctrl(t, spread=0.0, scale=1.0, extra_controls=extra_c, extra_inputs=extra_i)
+    # 幕は時間をかけて開ける。25% だと 5 秒のクリップで 1.25 秒しかなく、
+    # 重い緞帳には急ぎすぎる。残りが文字だけの静止画になってしまう。
+    make_ctrl(t, spread=0.0, scale=1.0, extra_controls=extra_c,
+              extra_inputs=extra_i, in_pct=45, out_pct=30)
     add_canvas(
         t,
         color=("Ctrl.BgRed", "Ctrl.BgGreen", "Ctrl.BgBlue"),
@@ -500,7 +505,7 @@ def curtain_reveal():
     t.expose("Ctrl", "OrnRed", "Gold Color", group=32, default=SOFT_GOLD[0])
     t.expose("Ctrl", "OrnGreen", group=32, default=SOFT_GOLD[1])
     t.expose("Ctrl", "OrnBlue", group=32, default=SOFT_GOLD[2])
-    expose_layout_and_anim(t)
+    expose_layout_and_anim(t, in_pct=45, out_pct=30)
     return "10 Curtain Reveal", t.render(), "Generators"
 
 
