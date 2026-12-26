@@ -25,7 +25,7 @@ from __future__ import annotations
 import math
 import random
 
-from engine import I, Node, Ordered, fuid, uc_slider, uc_slider_clamped
+from engine import I, Node, Ordered, Raw, fuid, uc_slider, uc_slider_clamped
 from fusionfmt import Table
 
 #: テンプレートを設計したときの画面アスペクト（16:9）。
@@ -370,28 +370,171 @@ def _staged_opacity(ctrl, stage, delay):
     return f"(1-(1-{s})^2)"
 
 
+# -------------------------------------------------------- モチーフ（花）
+
+
+def ellipse_points(rx, ry, origin=(0.0, 0.0), segments=20):
+    """閉じた楕円を直線セグメントで近似する。"""
+    ox, oy = origin
+    return [
+        {
+            "X": ox + rx * math.cos(2 * math.pi * i / segments),
+            "Y": oy + ry * math.sin(2 * math.pi * i / segments),
+            "Linear": True,
+        }
+        for i in range(segments)
+    ]
+
+
+def translate_points(pts, dx, dy):
+    return [{**p, "X": p["X"] + dx, "Y": p["Y"] + dy} for p in pts]
+
+
+def spiral_points(turns, r0, r1, origin=(0.0, 0.0), segments=52, phase=0.0):
+    """中心から外へ巻く渦。開いたポリラインで返す。"""
+    ox, oy = origin
+    pts = []
+    for i in range(segments + 1):
+        u = i / segments
+        th = phase + 2 * math.pi * turns * u
+        r = r0 + (r1 - r0) * u
+        pts.append(
+            {"X": ox + r * math.cos(th), "Y": oy + r * math.sin(th), "Linear": True}
+        )
+    return pts
+
+
+def motif_laurel(s, a):
+    """月桂樹。茎の上下に 1 枚ずつ、先の尖った葉。"""
+    L, W = 0.019 * s, 0.0058 * s
+    return [
+        (leaf_points(L, W, a + 38), True, None),
+        (leaf_points(L, W, a - 38), True, None),
+    ]
+
+
+def motif_tulip(s, a):
+    """チューリップ。3 枚の花弁のカップを茎から立てて、根元に葉を 1 枚。"""
+    up = a + 64
+    L, W = 0.022 * s, 0.0092 * s
+    return [
+        (leaf_points(L * 0.88, W * 0.90, up - 27, bow=0.50), True, None),
+        (leaf_points(L * 0.88, W * 0.90, up + 27, bow=0.50), True, None),
+        (leaf_points(L, W, up, bow=0.46), True, None),
+        (leaf_points(0.015 * s, 0.0048 * s, a - 46), True, None),
+    ]
+
+
+def motif_sakura(s, a):
+    """桜。5 枚の丸い花弁が中心のまわりに並ぶ。
+
+    花弁をレンズ形で放射させると、根元のあいだに楔形の隙間が残る。
+    中心から少しずらした円を 5 つ重ねると、隙間なく花びらの輪郭が出る。
+    """
+    r, d = 0.0070 * s, 0.0094 * s
+    out = []
+    for k in range(5):
+        th = math.radians(a + 90 + k * 72)
+        out.append(
+            (
+                ellipse_points(r, r, (d * math.cos(th), d * math.sin(th)), 18),
+                True,
+                None,
+            )
+        )
+    out.append((ellipse_points(d * 0.86, d * 0.86, segments=18), True, None))
+    return out
+
+
+def motif_rose(s, a):
+    """バラ。中心から巻く渦と、外側を囲う 3 本の弧を線で描く。
+
+    この大きさで花弁を塗りで重ねると、輪郭が溶けて歯車のような塊になる。
+    線で描くと渦がそのまま読めて、金の線画という全体の調子にも合う。
+    """
+    w = 0.0017 * s
+    out = [(spiral_points(1.45, 0.0010 * s, 0.0066 * s, phase=a), False, w)]
+    # 外側の花弁。半径も開始角もそろえないことで、同心円に見えないようにする
+    for radius, start, span, pull in (
+        (0.0104, 8, 150, 0.0018),
+        (0.0122, 142, 142, 0.0011),
+        (0.0096, 262, 134, 0.0022),
+    ):
+        mid = math.radians(a + start + span / 2)
+        pts = arc_points(radius * s, a + start, a + start + span, 16)
+        out.append(
+            (
+                translate_points(
+                    pts, -pull * s * math.cos(mid), -pull * s * math.sin(mid)
+                ),
+                False,
+                w,
+            )
+        )
+    out.append((leaf_points(0.014 * s, 0.0045 * s, a - 48), True, None))
+    return out
+
+
+#: モチーフ名 -> (花を作る関数, 茎に並べる数, 大きさの倍率)
+MOTIFS = (
+    ("Laurel", motif_laurel, 7, 1.00),
+    ("Tulip", motif_tulip, 5, 1.00),
+    ("Sakura", motif_sakura, 4, 1.05),
+    ("Rose", motif_rose, 4, 1.05),
+)
+
+
+def motif_controls():
+    """モチーフ切り替えの UserControl と初期値。"""
+    names = [m[0] for m in MOTIFS]
+    combo = Raw(
+        "{\n"
+        + "".join(
+            "\t\t\t\t\t\t\t%s,\n" % line
+            for line in (
+                'LINKS_Name = "Motif"',
+                'LINKID_DataType = "Number"',
+                'INPID_InputControl = "ComboControl"',
+                "INP_Integer = true",
+                "INP_Default = 0",
+                "INP_MinScale = 0",
+                "INP_MaxScale = %d" % (len(names) - 1),
+            )
+        )
+        + "".join(
+            '\t\t\t\t\t\t\t{ CCS_AddString = "%s", },\n' % n for n in names
+        )
+        + "\t\t\t\t\t\t}"
+    )
+    controls = Ordered({"Motif": combo})
+    inputs = {"Motif": I(0)}
+    for k in range(len(names)):
+        controls[f"M{k}"] = uc_slider(f"M{k}", 0, 0, 1)
+        inputs[f"M{k}"] = I(expr=f"iif(abs(Motif-{k})<0.5,1,0)")
+    return controls, inputs
+
+
 def add_sprig(
     t,
     name,
     *,
     ctrl="Ctrl",
     stage=2,
+    motif=motif_laurel,
+    count=7,
+    floret_scale=1.0,
     length=0.085,
     rise=0.018,
-    leaf_len=0.019,
-    leaf_wid=0.0058,
-    leaf_angle=38.0,
-    pairs=7,
     t_from=0.12,
     t_to=0.99,
     taper=0.58,
     stem_width=0.00085,
-    pos=(-760, 150),
+    pos=(-1800, 150),
 ):
-    """葉が左右対になって並ぶ小枝を作り、ShapeTree の出口名を返す。
+    """茎に沿って花（または葉）を並べた小枝を作り、ShapeTree の出口名を返す。
 
-    葉の位置・角度・大きさは Python 側でベジェ曲線から計算して焼き込む。
-    各葉は茎の描画に合わせて順に現れる。
+    位置・角度・大きさは Python 側でベジェ曲線から計算して焼き込む。
+    花は茎が描かれる進行に合わせて、根元から順に開く。
     """
     stem = Stem(length, rise)
     style = _shape_style(ctrl)
@@ -413,43 +556,51 @@ def add_sprig(
         DrawMode="ModifyOnly",
     )
 
-    leaves = []
-    for i in range(pairs):
-        u = i / max(1, pairs - 1)
+    florets = []
+    for i in range(count):
+        u = i / max(1, count - 1)
         tt = t_from + (t_to - t_from) * u
         px, py = stem.at(tt)
         base = stem.angle_at(tt)
-        scale = 1.0 - taper * u
-        # 茎が描かれていく進行に合わせて、根元の葉から順に現れる。
+        scale = floret_scale * (1.0 - taper * u)
         delay = 0.10 + 0.72 * tt
-        for side, sign in (("U", 1), ("D", -1)):
-            leaf = f"{name}Leaf{i}{side}"
-            pts = leaf_points(
-                leaf_len * scale,
-                leaf_wid * scale,
-                base + sign * leaf_angle,
-                origin=(px, py),
+        opacity = _staged_opacity(ctrl, stage, delay)
+        for j, (pts, closed, stroke) in enumerate(motif(scale, base)):
+            shape = f"{name}F{i}P{j}"
+            sp = shape_polyline(
+                t, shape, translate_points(pts, px, py), closed=closed
             )
-            sp = shape_polyline(t, leaf, pts, closed=True)
+            # AllowCombining を切る。入れたままだと、重ねた花弁と芯が
+            # ひとつの形として塗り分けられ、中心に穴が空く。
+            fill = (
+                {"Solid": I(1), "AllowCombining": I(0)}
+                if stroke is None
+                else {
+                    "Solid": I(0),
+                    "BorderWidth": I(stroke),
+                    "CapStyle": I(1),
+                    "AllowCombining": I(0),
+                }
+            )
             t.tool(
-                leaf,
+                shape,
                 "sPolygon",
                 {
                     "Polyline": I(op=sp, src="Value"),
-                    "Solid": I(1),
-                    "Opacity": I(expr=_staged_opacity(ctrl, stage, delay)),
+                    **fill,
+                    "Opacity": I(expr=opacity),
                     **style,
                 },
-                pos=(pos[0] + 60 * (i + 1), pos[1] + 45 * sign),
+                pos=(pos[0] + 60 * (i + 1), pos[1] + 45 * j),
                 DrawMode="ModifyOnly",
             )
-            leaves.append(leaf)
+            florets.append(shape)
 
     merged = f"{name}Shapes"
     inputs = {"Input1": I(op=stem_tool)}
-    for n, leaf in enumerate(leaves, start=2):
-        inputs[f"Input{n}"] = I(op=leaf)
-    t.tool(merged, "sMerge", inputs, pos=(pos[0] + 60 * (pairs + 2), pos[1]))
+    for n, shape in enumerate(florets, start=2):
+        inputs[f"Input{n}"] = I(op=shape)
+    t.tool(merged, "sMerge", inputs, pos=(pos[0] + 60 * (count + 2), pos[1]))
     return merged
 
 
@@ -505,15 +656,82 @@ def render_shapes(t, srcs, *, name="OrnRender", merge="OrnShapes", pos=(-40, 150
     return name
 
 
-def add_laurel_pair(t, *, ctrl="Ctrl", stage=2, y=0.468, pos=(-760, 150), **kw):
-    """小枝を左右対称に 2 つ置いて 1 枚の画像にする。sRender の名前を返す。"""
-    sprig = add_sprig(t, "Sprig", ctrl=ctrl, stage=stage, pos=pos, **kw)
-    x = pos[0] + 660
-    place_shape(t, "SprigR", sprig, ctrl=ctrl, x_expr=f"{ctrl}.OrnSpread", y=y,
-                pos=(x, pos[1] - 45))
-    place_shape(t, "SprigL", sprig, ctrl=ctrl, x_expr=f"-{ctrl}.OrnSpread", y=y,
-                rot=180, pos=(x, pos[1] + 45))
-    return render_shapes(t, ["SprigL", "SprigR"], pos=(x + 110, pos[1]))
+def add_motif_ornament(
+    t,
+    place_fn,
+    *,
+    ctrl="Ctrl",
+    stage=2,
+    sprig_kw=None,
+    name="Orn",
+    pos=(-2400, 120),
+):
+    """モチーフごとに枝を 1 本ずつ組み、選ばれたものだけを出す。
+
+    Merge の Blend が 0 のツールは Fusion が描画そのものを省くので、
+    4 種類の枝を全部コンプに入れておいても、重くなるのは選ばれた 1 本だけ。
+    place_fn(t, index, label, shapes) は、その枝を画面のどこに置くかを決めて、
+    レンダーすべき ShapeTree の名前を並べて返す。
+    """
+    renders = []
+    for k, (label, fn, count, fscale) in enumerate(MOTIFS):
+        kw = dict(sprig_kw or {})
+        kw.setdefault("length", 0.085)
+        shapes = add_sprig(
+            t,
+            f"{name}{label}",
+            ctrl=ctrl,
+            stage=stage,
+            motif=fn,
+            count=count,
+            floret_scale=fscale,
+            pos=(pos[0], pos[1] + 700 * k),
+            **kw,
+        )
+        placed = place_fn(t, k, label, shapes)
+        renders.append(
+            render_shapes(
+                t,
+                placed,
+                name=f"{name}{label}Render",
+                merge=f"{name}{label}Merge",
+                pos=(pos[0] + 1000, pos[1] + 700 * k),
+            )
+        )
+
+    base = add_canvas(t, f"{name}Base", pos=(pos[0] + 1300, pos[1] - 90))
+    below = base
+    for k, render in enumerate(renders):
+        gate = f"{name}Gate{k}"
+        t.tool(
+            gate,
+            "Merge",
+            {
+                "Background": I(op=below),
+                "Foreground": I(op=render),
+                "Blend": I(expr=f"{ctrl}.M{k}"),
+            },
+            pos=(pos[0] + 1400, pos[1] + 70 * k),
+        )
+        below = gate
+    return below
+
+
+def laurel_pair_placer(*, ctrl="Ctrl", y=0.468, spread="OrnSpread"):
+    """タイトルの左右に 1 本ずつ、対称に置く。"""
+
+    def place(t, k, label, shapes):
+        r = place_shape(
+            t, f"Sprig{label}R", shapes, ctrl=ctrl,
+            x_expr=f"{ctrl}.{spread}", y=y, pos=(-900, 120 + 700 * k),
+        )
+        l = place_shape(
+            t, f"Sprig{label}L", shapes, ctrl=ctrl,
+            x_expr=f"-{ctrl}.{spread}", y=y, rot=180, pos=(-900, 180 + 700 * k),
+        )
+        return [l, r]
+
+    return place
 
 
 def add_rule(
@@ -560,25 +778,41 @@ def arc_points(radius, deg_from, deg_to, segments=28):
     return pts
 
 
+#: 冠に並べるときのモチーフ。(名前, 形を作る関数, 片側の数, 大きさ, 向きの補正)
+#: 向きの補正は、花を円の外向きに立てるために基準角へ足す角度。
+WREATH_MOTIFS = (
+    ("Laurel", None, 22, 1.00, 0.0),
+    ("Tulip", motif_tulip, 9, 1.45, -64.0),
+    ("Sakura", motif_sakura, 10, 1.55, 0.0),
+    ("Rose", motif_rose, 8, 1.45, 0.0),
+)
+
+
 def add_wreath(
     t,
     name="Wreath",
     *,
     ctrl="Ctrl",
     stage=2,
+    floret=None,
+    count=22,
+    floret_scale=1.0,
+    lean_offset=0.0,
+    radial=False,
     radius=0.162,
-    leaves=22,
     arc=162.0,
     leaf_len=0.040,
     leaf_wid=0.0125,
     tilt=32.0,
     taper=0.42,
     stem_width=0.0008,
-    pos=(-900, 150),
+    pos=(-2400, 150),
 ):
-    """円周に沿って葉を並べた月桂冠。左右 1 対の弧でできている。
+    """円周に沿って葉や花を並べた冠。左右 1 対の弧でできている。
 
-    下（6 時の位置）から上へ向かって、茎が描かれながら葉が順に開く。
+    下（6 時の位置）から上へ向かって、茎が描かれながら順に開く。
+    floret を渡すとその形を並べる。省略すると月桂樹の葉 1 枚になる。
+    radial が真なら花は円の外を向き、偽なら円周に沿って寝かせる。
     """
     shapes = []
     for side, sign in (("L", -1), ("R", 1)):
@@ -600,44 +834,107 @@ def add_wreath(
         )
         shapes.append(stem)
 
-        for i in range(leaves):
-            u = i / (leaves - 1)
-            # 真下 (270 度) から弧の分だけ上に向かって回る
+        for i in range(count):
+            u = i / max(1, count - 1)
             deg = 270 + sign * arc * u
             a = math.radians(deg)
             px, py = radius * math.cos(a), radius * math.sin(a)
-            # 接線方向から外へ少し倒す。葉先が進行方向を向く
-            lean = deg + 90 * sign + sign * tilt
-            scale = 1.0 - taper * u
-            leaf = f"{name}{side}{i}"
-            lp = shape_polyline(
-                t,
-                leaf,
-                leaf_points(leaf_len * scale, leaf_wid * scale, lean, origin=(px, py)),
-                closed=True,
-            )
-            t.tool(
-                leaf,
-                "sPolygon",
-                {
-                    "Polyline": I(op=lp, src="Value"),
-                    "Solid": I(1),
-                    "Opacity": I(expr=_staged_opacity(ctrl, stage, 0.06 + 0.82 * u)),
-                    **_shape_style(ctrl),
-                },
-                pos=(pos[0] + 45 * i, pos[1] + 45 * sign),
-                DrawMode="ModifyOnly",
-            )
-            shapes.append(leaf)
+            scale = floret_scale * (1.0 - taper * u)
+            opacity = _staged_opacity(ctrl, stage, 0.06 + 0.82 * u)
+
+            if floret is None:
+                lean = deg + 90 * sign + sign * tilt
+                parts = [
+                    (leaf_points(leaf_len * scale, leaf_wid * scale, lean), True, None)
+                ]
+            else:
+                base = deg + lean_offset if radial else deg + 90 * sign
+                parts = floret(scale, base + lean_offset * (0 if radial else 1))
+
+            for j, (pts, closed, stroke) in enumerate(parts):
+                shape = f"{name}{side}{i}P{j}"
+                lp = shape_polyline(
+                    t, shape, translate_points(pts, px, py), closed=closed
+                )
+                fill = (
+                    {"Solid": I(1), "AllowCombining": I(0)}
+                    if stroke is None
+                    else {
+                        "Solid": I(0),
+                        "BorderWidth": I(stroke),
+                        "CapStyle": I(1),
+                        "AllowCombining": I(0),
+                    }
+                )
+                t.tool(
+                    shape,
+                    "sPolygon",
+                    {
+                        "Polyline": I(op=lp, src="Value"),
+                        **fill,
+                        "Opacity": I(expr=opacity),
+                        **_shape_style(ctrl),
+                    },
+                    pos=(pos[0] + 45 * i, pos[1] + 45 * sign + 20 * j),
+                    DrawMode="ModifyOnly",
+                )
+                shapes.append(shape)
 
     merged = f"{name}Shapes"
     t.tool(
         merged,
         "sMerge",
         {f"Input{i}": I(op=s) for i, s in enumerate(shapes, start=1)},
-        pos=(pos[0] + 45 * (leaves + 2), pos[1]),
+        pos=(pos[0] + 45 * (count + 2), pos[1]),
     )
     return merged
+
+
+def add_motif_wreath(t, *, ctrl="Ctrl", stage=2, y=0.5, radius=0.172,
+                     name="Orn", pos=(-3000, 120)):
+    """モチーフごとに冠を 1 つずつ組み、選ばれたものだけを出す。"""
+    renders = []
+    for k, (label, fn, count, fscale, lean) in enumerate(WREATH_MOTIFS):
+        shapes = add_wreath(
+            t,
+            f"{name}{label}",
+            ctrl=ctrl,
+            stage=stage,
+            floret=fn,
+            count=count,
+            floret_scale=fscale,
+            lean_offset=lean,
+            radial=fn is not None,
+            radius=radius,
+            pos=(pos[0], pos[1] + 900 * k),
+        )
+        placed = place_shape(
+            t, f"{name}{label}Xf", shapes, ctrl=ctrl, x=0.0, y=y,
+            pos=(pos[0] + 1200, pos[1] + 900 * k),
+        )
+        renders.append(
+            render_shapes(
+                t, [placed], name=f"{name}{label}Render",
+                pos=(pos[0] + 1300, pos[1] + 900 * k),
+            )
+        )
+
+    base = add_canvas(t, f"{name}Base", pos=(pos[0] + 1600, pos[1] - 90))
+    below = base
+    for k, render in enumerate(renders):
+        gate = f"{name}Gate{k}"
+        t.tool(
+            gate,
+            "Merge",
+            {
+                "Background": I(op=below),
+                "Foreground": I(op=render),
+                "Blend": I(expr=f"{ctrl}.M{k}"),
+            },
+            pos=(pos[0] + 1700, pos[1] + 70 * k),
+        )
+        below = gate
+    return below
 
 
 def ornament_controls(color=SOFT_GOLD, spread=0.235, scale=1.0):

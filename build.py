@@ -32,16 +32,18 @@ from parts import (
     WARM_WHITE,
     add_canvas,
     add_curtain_halves,
-    add_laurel_pair,
+    add_motif_ornament,
     add_output,
     add_rule,
     add_sparkle,
     add_sprig,
-    add_valance,
+    add_motif_wreath,
     add_two_line_text,
+    add_valance,
     add_velvet,
-    add_wreath,
     expose_text_controls,
+    laurel_pair_placer,
+    motif_controls,
     ornament_controls,
     place_shape,
     render_shapes,
@@ -66,15 +68,20 @@ def _headers(*pairs):
 
 STD_HEADERS = (
     ("HdrText", "Text", 13),
-    ("HdrOrn", "Ornament", 6),
+    ("HdrOrn", "Ornament", 7),
     ("HdrLayout", "Layout", 2),
     ("HdrAnim", "Animation", 4),
 )
 
 
-def make_ctrl(t, *, spread=0.235, scale=1.0, extra_controls=None, extra_inputs=None):
+def make_ctrl(t, *, spread=0.235, scale=1.0, motif=False,
+              extra_controls=None, extra_inputs=None):
     """Ctrl ツールを作って登録する（タイミング + 装飾 + 見出し）。"""
     c, i = ornament_controls(spread=spread, scale=scale)
+    if motif:
+        m_c, m_i = motif_controls()
+        c.update(m_c)
+        i.update(m_i)
     h_c, h_i = _headers(*STD_HEADERS)
     c.update(h_c)
     i.update(h_i)
@@ -86,8 +93,11 @@ def make_ctrl(t, *, spread=0.235, scale=1.0, extra_controls=None, extra_inputs=N
     return "Ctrl"
 
 
-def expose_ornament(t, ctrl="Ctrl", *, label="Ornament", spread=0.235, scale=1.0):
+def expose_ornament(t, ctrl="Ctrl", *, label="Ornament", spread=0.235, scale=1.0,
+                    motif=False):
     t.expose(ctrl, "HdrOrn", label)
+    if motif:
+        t.expose(ctrl, "Motif", "Motif", default=0)
     t.expose(ctrl, "OrnOpacity", "Ornament Opacity", default=1)
     t.expose(ctrl, "OrnSpread", "Ornament Spread", default=spread)
     t.expose(ctrl, "OrnScale", "Ornament Scale", default=scale)
@@ -107,39 +117,68 @@ def expose_layout_and_anim(t, ctrl="Ctrl", out="OutXf"):
     t.expose(ctrl, "OutPct", "Out Duration (%)", default=25)
 
 
-def finish(t, layers, *, spread=0.235, scale=1.0):
+def finish(t, layers, *, spread=0.235, scale=1.0, motif=False):
     """レイヤーを重ねて出口をつくり、Inspector への公開をまとめて行う。"""
     top = stack(t, layers)
     add_output(t, top)
     expose_text_controls(t, "Ctrl")
-    expose_ornament(t, spread=spread, scale=scale)
+    expose_ornament(t, spread=spread, scale=scale, motif=motif)
     expose_layout_and_anim(t)
 
 
 # ------------------------------------------------------------- 01 Laurel
 
 
-def laurel_large():
-    """中央 2 行 + 左右に月桂樹の小枝。いちばん汎用的な大タイトル。"""
-    t = Template("ElegantLaurel")
-    make_ctrl(t)
+def sprig_large():
+    """中央 2 行 + 左右に小枝。Motif で月桂樹・チューリップ・桜・バラを選べる。"""
+    t = Template("ElegantSprig")
+    make_ctrl(t, motif=True)
     add_canvas(t)
     main, script = add_two_line_text(t, color=WARM_WHITE)
-    orn = add_laurel_pair(t, y=0.468)
+    orn = add_motif_ornament(t, laurel_pair_placer(y=0.468))
     finish(
         t,
         [(main, "Ctrl.E0"), (script, "Ctrl.E1"), (orn, "Ctrl.E2*Ctrl.OrnOpacity")],
+        motif=True,
     )
-    return "01 Laurel", t.render()
+    return "01 Sprig", t.render()
 
 
-# ------------------------------------------------- 02 Laurel Lower Third
+# -------------------------------------------------- 02 Sprig Lower Third
 
 
-def laurel_lower_third():
+SMALL_SPRIG = dict(length=0.050, rise=0.011, taper=0.55, stem_width=0.0006)
+TINY_SPRIG = dict(length=0.040, rise=0.009, taper=0.52, stem_width=0.00055)
+MID_SPRIG = dict(length=0.044, rise=0.010, taper=0.50, stem_width=0.0007)
+
+
+def _rule_placer(*, x, y, rule_len, rule_width, sprig_x, mirrored, scale):
+    """細い罫線と、その端に置く小枝。モチーフごとに 1 組ずつ作る。"""
+
+    def place(t, k, label, shapes):
+        rule = add_rule(
+            t, f"Rule{label}", stage=2, length=rule_len, width=rule_width,
+            pos=(-1500, 400 + 700 * k),
+        )
+        rule_xf = place_shape(
+            t, f"Rule{label}Xf", rule, x=x, y=y, scale_expr="1",
+            pos=(-900, 400 + 700 * k),
+        )
+        sprig_xf = place_shape(
+            t, f"Sprig{label}Xf", shapes, x=sprig_x, y=y,
+            rot=180 if mirrored else 0,
+            scale_expr=f"Ctrl.OrnScale*{scale}",
+            pos=(-900, 460 + 700 * k),
+        )
+        return [rule_xf, sprig_xf]
+
+    return place
+
+
+def sprig_lower_third():
     """画面左下に置く小さいタイトル。細い罫線が引かれ、端に小枝が開く。"""
-    t = Template("ElegantLaurelLower")
-    make_ctrl(t, spread=0.0, scale=0.62)
+    t = Template("ElegantSprigLower")
+    make_ctrl(t, spread=0.0, scale=0.62, motif=True)
     add_canvas(t)
     main, script = add_two_line_text(
         t,
@@ -154,80 +193,69 @@ def laurel_lower_third():
         drift=0.010,
         pop=0.020,
     )
-
     rule_len = 0.205
-    add_rule(t, "Rule", stage=2, length=rule_len, width=0.00075)
-    place_shape(t, "RuleXf", "Rule", x=0.088 - 0.5, y=0.124, scale_expr="1",
-                pos=(-200, 260))
-    sprig = add_sprig(
+    orn = add_motif_ornament(
         t,
-        "Sprig",
-        stage=2,
-        length=0.050,
-        rise=0.011,
-        leaf_len=0.0118,
-        leaf_wid=0.0036,
-        pairs=5,
-        taper=0.55,
-        stem_width=0.0006,
-        pos=(-760, 150),
+        _rule_placer(
+            x=0.088 - 0.5, y=0.124, rule_len=rule_len, rule_width=0.00075,
+            sprig_x=0.088 - 0.5 + rule_len + 0.002, mirrored=False, scale=1.0,
+        ),
+        sprig_kw=SMALL_SPRIG,
     )
-    place_shape(t, "SprigXf", sprig, x=0.088 - 0.5 + rule_len + 0.002, y=0.124,
-                pos=(-200, 150))
-    orn = render_shapes(t, ["RuleXf", "SprigXf"], pos=(-80, 200))
-
     finish(
         t,
         [(main, "Ctrl.E0"), (script, "Ctrl.E1"), (orn, "Ctrl.E2*Ctrl.OrnOpacity")],
         spread=0.0,
         scale=0.62,
+        motif=True,
     )
-    return "02 Laurel Lower Third", t.render()
+    return "02 Sprig Lower Third", t.render()
 
 
 # ------------------------------------------------------- 03 Vine Divider
 
 
 def vine_divider():
-    """2 行の間に細い罫線を引き、中央から葉が左右へ開く大タイトル。"""
+    """2 行の間に細い罫線を引き、中央から花が左右へ開く大タイトル。"""
     t = Template("ElegantVineDivider")
-    make_ctrl(t, spread=0.052, scale=0.78)
+    make_ctrl(t, spread=0.052, scale=0.78, motif=True)
     add_canvas(t)
     main, script = add_two_line_text(
         t, color=WARM_WHITE, script_y=0.648, main_y=0.432, main_size=0.082
     )
-
     y = 0.556
     rule_len = 0.145
-    add_rule(t, "RuleA", stage=2, delay=0.10, length=rule_len, pos=(-760, 300))
-    place_shape(t, "RuleR", "RuleA", x_expr="Ctrl.OrnSpread+0.010", y=y,
-                scale_expr="1", pos=(-200, 300))
-    place_shape(t, "RuleL", "RuleA", x_expr="-(Ctrl.OrnSpread+0.010)", y=y,
-                rot=180, scale_expr="1", pos=(-200, 350))
 
-    sprig = add_sprig(
-        t,
-        "Sprig",
-        stage=2,
-        length=0.044,
-        rise=0.010,
-        leaf_len=0.0122,
-        leaf_wid=0.0038,
-        pairs=4,
-        taper=0.50,
-        stem_width=0.0007,
-        pos=(-760, 150),
-    )
-    place_shape(t, "SprigR", sprig, x_expr="Ctrl.OrnSpread*0.16", y=y, pos=(-200, 150))
-    place_shape(t, "SprigL", sprig, x_expr="-Ctrl.OrnSpread*0.16", y=y, rot=180,
-                pos=(-200, 200))
+    def place(t_, k, label, shapes):
+        rule = add_rule(
+            t_, f"Rule{label}", stage=2, delay=0.10, length=rule_len,
+            pos=(-1500, 400 + 700 * k),
+        )
+        r = place_shape(
+            t_, f"Rule{label}R", rule, x_expr="Ctrl.OrnSpread+0.010", y=y,
+            scale_expr="1", pos=(-900, 400 + 700 * k),
+        )
+        l = place_shape(
+            t_, f"Rule{label}L", rule, x_expr="-(Ctrl.OrnSpread+0.010)", y=y,
+            rot=180, scale_expr="1", pos=(-900, 460 + 700 * k),
+        )
+        sr = place_shape(
+            t_, f"Sprig{label}R", shapes, x_expr="Ctrl.OrnSpread*0.16", y=y,
+            pos=(-900, 520 + 700 * k),
+        )
+        sl = place_shape(
+            t_, f"Sprig{label}L", shapes, x_expr="-Ctrl.OrnSpread*0.16", y=y,
+            rot=180, pos=(-900, 580 + 700 * k),
+        )
+        return [l, r, sl, sr]
 
-    orn = render_shapes(t, ["RuleL", "RuleR", "SprigL", "SprigR"], pos=(-80, 250))
+    orn = add_motif_ornament(t, place, sprig_kw=MID_SPRIG)
     finish(
         t,
         [(main, "Ctrl.E0"), (script, "Ctrl.E1"), (orn, "Ctrl.E2*Ctrl.OrnOpacity")],
         spread=0.052,
         scale=0.78,
+        motif=True,
     )
     return "03 Vine Divider", t.render()
 
@@ -236,9 +264,9 @@ def vine_divider():
 
 
 def vine_divider_corner():
-    """画面右下に置く小さいタイトル。縦の細い罫線と小さな葉を添える。"""
+    """画面右下に置く小さいタイトル。細い罫線と小さな花を添える。"""
     t = Template("ElegantVineCorner")
-    make_ctrl(t, spread=0.0, scale=0.52)
+    make_ctrl(t, spread=0.0, scale=0.52, motif=True)
     add_canvas(t)
     x = 0.912
     main, script = add_two_line_text(
@@ -254,33 +282,21 @@ def vine_divider_corner():
         drift=0.010,
         pop=0.020,
     )
-
     rule_len = 0.185
-    add_rule(t, "Rule", stage=2, length=rule_len, width=0.0007)
-    place_shape(t, "RuleXf", "Rule", x=x - 0.5 - rule_len, y=0.124, scale_expr="1",
-                pos=(-200, 260))
-    sprig = add_sprig(
+    orn = add_motif_ornament(
         t,
-        "Sprig",
-        stage=2,
-        length=0.040,
-        rise=0.009,
-        leaf_len=0.0104,
-        leaf_wid=0.0032,
-        pairs=4,
-        taper=0.52,
-        stem_width=0.00055,
-        pos=(-760, 150),
+        _rule_placer(
+            x=x - 0.5 - rule_len, y=0.124, rule_len=rule_len, rule_width=0.0007,
+            sprig_x=x - 0.5 - rule_len - 0.002, mirrored=True, scale=1.0,
+        ),
+        sprig_kw=TINY_SPRIG,
     )
-    place_shape(t, "SprigXf", sprig, x=x - 0.5 - rule_len - 0.002, y=0.124, rot=180,
-                pos=(-200, 150))
-    orn = render_shapes(t, ["RuleXf", "SprigXf"], pos=(-80, 200))
-
     finish(
         t,
         [(main, "Ctrl.E0"), (script, "Ctrl.E1"), (orn, "Ctrl.E2*Ctrl.OrnOpacity")],
         spread=0.0,
         scale=0.52,
+        motif=True,
     )
     return "04 Vine Divider Corner", t.render()
 
@@ -289,9 +305,9 @@ def vine_divider_corner():
 
 
 def wreath_large():
-    """月桂冠の中に 2 行を収める大タイトル。葉は下から上へ順に開く。"""
+    """冠の中に 2 行を収める大タイトル。葉は下から上へ順に開く。"""
     t = Template("ElegantWreath")
-    make_ctrl(t, spread=0.0, scale=1.0)
+    make_ctrl(t, spread=0.0, scale=1.0, motif=True)
     add_canvas(t)
     main, script = add_two_line_text(
         t,
@@ -304,15 +320,13 @@ def wreath_large():
         drift=0.009,
         pop=0.022,
     )
-    shapes = add_wreath(t, "Wreath", stage=2, radius=0.172)
-    place_shape(t, "WreathXf", shapes, x=0.0, y=0.5, pos=(-40, 150))
-    orn = render_shapes(t, ["WreathXf"], pos=(80, 150))
-
+    orn = add_motif_wreath(t, y=0.5, radius=0.172)
     finish(
         t,
         [(main, "Ctrl.E0"), (script, "Ctrl.E1"), (orn, "Ctrl.E2*Ctrl.OrnOpacity")],
         spread=0.0,
         scale=1.0,
+        motif=True,
     )
     return "05 Wreath", t.render()
 
@@ -415,8 +429,8 @@ def curtain_reveal():
 
 
 BUILDERS = [
-    laurel_large,
-    laurel_lower_third,
+    sprig_large,
+    sprig_lower_third,
     vine_divider,
     vine_divider_corner,
     wreath_large,

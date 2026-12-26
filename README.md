@@ -1,12 +1,20 @@
 # davinci_materials
 
-DaVinci Resolve 用のタイトル素材。社交ダンスのイベント（夫婦のダンス発表、
-教室のダンスパーティ）向けに、MotionVFX の mWedding のようなエレガントな
-タイトルアニメーションを Fusion Title テンプレートとして用意する。
+DaVinci Resolve 用のタイトル素材。社交ダンスのイベント（夫婦のダンス発表、教室のダンスパーティ）向けに、MotionVFX の mWedding のようなエレガントなタイトルアニメーションを Fusion Title テンプレートとして用意する。
 
-テンプレートは Python から `.setting` を生成する。手で Fusion のノードを
-組むのではなく、寸法もイージングもコードに書いてあるので、バリエーションを
-増やすのも全体の調整も差分で追える。
+テンプレートは Python から `.setting` を生成する。手で Fusion のノードを組むのではなく、寸法もイージングもコードに書いてあるので、バリエーションを増やすのも全体の調整も差分で追える。
+
+## 動作要件
+
+| 項目 | 内容 |
+|---|---|
+| DaVinci Resolve | Studio 21.2.2 で確認。Fusion Title テンプレートと Shape ツールを使うため、18 以降が必要 |
+| OS | macOS で確認（Apple Silicon）。テンプレート自体は OS 非依存だが、`build.py` の既定の配置先は macOS のパス |
+| Python | 3.9 以降。標準ライブラリのみ使用し、外部パッケージは不要 |
+| フォント | Snell Roundhand（筆記体）と Playfair Display（セリフ体）。未インストールだと Text+ がレンダーに失敗して何も出ない。Inspector でインストール済みのフォントに変えれば使える |
+| 想定フレームサイズ | 16:9。Shape 座標がフレーム幅基準のため、他のアスペクトでは装飾の縦位置がずれる |
+
+Snell Roundhand は macOS に標準で入っている。Playfair Display は Google Fonts から入手できる。
 
 ## 使い方
 
@@ -17,33 +25,48 @@ python3 build.py
 書き出し先（既定）:
 
 ```
-~/Library/Application Support/Blackmagic Design/DaVinci Resolve/
-    Fusion/Templates/Edit/Titles/Elegant Dance/
+~/Library/Application Support/Blackmagic Design/DaVinci Resolve/Fusion/Templates/Edit/Titles/Elegant Dance/
 ```
 
-Resolve はテンプレートの追加をホットリロードする。書き出せば Effects
-ライブラリの **Titles > Elegant Dance** にすぐ出る。再起動は要らない。
+Resolve はテンプレートの追加をホットリロードする。書き出せば Effects ライブラリの **Titles > Elegant Dance** にすぐ出るので、再起動は要らない。
 
-タイムラインに置いたら、Inspector で文字・フォント・色・位置と、
-In / Out のオン・オフと長さ（%）を変えられる。
+タイムラインに置いたら、Inspector で文字・フォント・色・位置と、装飾のモチーフ、In / Out のオン・オフと長さ（%）を変えられる。
 
 ## 収録しているタイトル
 
 | 名前 | 置きどころ | 装飾 |
 |---|---|---|
-| 01 Laurel | 画面中央・大 | タイトルの左右に月桂樹の小枝が開く |
-| 02 Laurel Lower Third | 画面左下・小 | 細い罫線が引かれ、右端に小枝が開く |
-| 03 Vine Divider | 画面中央・大 | 2 行の間に罫線と葉が左右へ開く |
+| 01 Sprig | 画面中央・大 | タイトルの左右に小枝が開く |
+| 02 Sprig Lower Third | 画面左下・小 | 細い罫線が引かれ、右端に小枝が開く |
+| 03 Vine Divider | 画面中央・大 | 2 行の間に罫線と花が左右へ開く |
 | 04 Vine Divider Corner | 画面右下・小 | 罫線と小枝（左右反転） |
-| 05 Wreath | 画面中央・大 | 月桂冠の中に 2 行を収める |
+| 05 Wreath | 画面中央・大 | 冠の中に 2 行を収める |
 | 10 Curtain Reveal | 画面全体 | 映画館の赤い幕が開く。金のきらきら付き |
 
-既定の文字は上段が筆記体（Snell Roundhand）で `Shall We Dance?`、
-下段がメインタイトル（Playfair Display）で `The Dance Party`。
+既定の文字は上段が筆記体（Snell Roundhand）で `Shall We Dance?`、下段がメインタイトル（Playfair Display）で `The Dance Party`。
 
-`10 Curtain Reveal` は **Show Title** のチェックで文字を消せる。ロゴ画像を
-出したいときは文字を切って、ロゴを別のクリップとして上のトラックに重ねる
-（Resolve の Fusion Title からは画像ファイルを直接読めない。後述）。
+## 装飾のモチーフ
+
+01 から 05 は Inspector の **Motif** で装飾の形を切り替えられる。
+
+| Motif | 形 |
+|---|---|
+| Laurel | 月桂樹。茎の上下に尖った葉が 1 枚ずつ |
+| Tulip | チューリップ。3 枚の花弁のカップと根元の葉 |
+| Sakura | 桜。5 枚の丸い花弁 |
+| Rose | バラ。中心から巻く渦と、それを囲う弧の線画 |
+
+モチーフごとに枝を 1 本ずつコンプに入れてあり、選ばれていないものは Merge の Blend が 0 になる。Blend が 0 の Merge は Fusion が上流の描画ごと省くので、4 種類入れてもレンダーが重くなるのは選ばれた 1 本だけ。
+
+## 赤い幕
+
+`10 Curtain Reveal` は、布地も飾り幕もすべて Fusion の中で作っている。
+
+- 縦じわは大小 2 枚のノイズを重ね、その明るさで「影の赤」と「照りの赤」を混ぜる
+- 幕は外端を支点に横方向だけ縮めながら引く。布が寄ってしわが詰まるので、平行移動だけのときより実物らしく見える
+- 上部の飾り幕は裾が波打ち、縁に金のモールが入って、後ろの幕に影を落とす（**Show Valance** で消せる）
+- **Background Color** と **Background Opacity** で、幕の奥の背景を指定できる。黒でも白でも好きな色にでき、不透明度 0 にすれば透明になるので、エンディングで映像の上から幕を閉じる使い方もできる
+- **Show Title** のチェックを外すと文字が消える。ロゴ画像を出したいときは文字を切って、ロゴを別のクリップとして上のトラックに重ねる
 
 `assets/sample_logo_dance_party.png` はロゴ合成の確認用サンプル。
 
@@ -57,16 +80,11 @@ TIn  = clamp((time - comp.RenderStart) / (InPct/100 * DUR))
 TOut = clamp((comp.RenderEnd - time)    / (OutPct/100 * DUR))
 ```
 
-タイムライン上で尺を変えても、In / Out の割合はそのまま保たれる。
-チェックを外すとその区間は 1 に固定され、アニメーションが止まる。
+タイムライン上で尺を変えても、In / Out の割合はそのまま保たれる。チェックを外すとその区間は 1 に固定され、アニメーションが止まる。
 
-イージングは smootherstep `t³(6t²-15t+10)`。両端が速度 0 から入るので
-上品に見える。ease-out 系（`1-(1-t)^n`）は出だしが速すぎて、In が短いと
-一瞬で出きってしまう。
+イージングは smootherstep `t³(6t²-15t+10)`。両端が速度 0 から入るので上品に見える。ease-out 系（`1-(1-t)^n`）は出だしが速すぎて、In が短いと一瞬で出きってしまう。
 
-要素ごとに遅らせ量（`STAGE_DELAYS`）を変えてあり、
-メインタイトル → 筆記体の行 → 装飾、の順に現れる。
-Out では逆順に消える。
+要素ごとに遅らせ量（`STAGE_DELAYS`）を変えてあり、メインタイトル → 筆記体の行 → 装飾、の順に現れる。Out では逆順に消える。
 
 ## ファイル
 
@@ -74,53 +92,48 @@ Out では逆順に消える。
 |---|---|
 | `fusionfmt.py` | Fusion 独自のテーブル形式シリアライザ |
 | `engine.py` | タイミングエンジン（Ctrl ツール）と GroupOperator ビルダー |
-| `parts.py` | 2 行テキスト、葉・罫線・月桂冠、赤い幕、きらきら、合成 |
+| `parts.py` | 2 行テキスト、モチーフ、罫線、冠、赤い幕、きらきら、合成 |
 | `build.py` | 各テンプレートの定義と書き出し |
 
 ## Fusion で踏んだ落とし穴
 
-Resolve 21.2.2 で実際に当たったもの。どれも黙って壊れるか、Resolve ごと
-落ちるので、再発したらここを見ること。
+Resolve 21.2.2 で実際に当たったもの。どれも黙って壊れるか、Resolve ごと落ちるので、再発したらここを見ること。
 
 ### sPolygon の Polyline は BezierSpline 経由でつなぐ
 
-静的な値を `Polyline` に直接書くと、Fusion のレンダースレッドが SIGSEGV で
-落ちる。出荷テンプレート（`Templates.drfx`）は例外なく、キーフレームを 1 つ
-だけ持つ `BezierSpline` を経由させている。`parts.shape_polyline` がこれを行う。
+静的な値を `Polyline` に直接書くと、Fusion のレンダースレッドが SIGSEGV で落ちる。出荷テンプレート（`Templates.drfx`）は例外なく、キーフレームを 1 つだけ持つ `BezierSpline` を経由させている。`parts.shape_polyline` がこれを行う。
 
 ### sDuplicate の UsePath は使わない
 
-出荷テンプレート 900 本あまりの中に使用例が 1 つもない。葉の配置は Python 側で
-ベジェ曲線を評価して焼き込む。副作用として、葉ごとに現れる時刻をずらせる。
+出荷テンプレート 900 本あまりの中に使用例が 1 つもない。花や葉の配置は Python 側でベジェ曲線を評価して焼き込む。副作用として、ひとつずつ現れる時刻をずらせる。
 
 ### ジェネレータには Image タブを必ず入れる
 
-`sRender` を `.setting` から作ると Auto Resolution が切れた 320x240 で生成され、
-シェイプが 1/12 の大きさで描かれる。ドキュメントの既定値（オン）とは違う。
-`parts.generator_image_tab()` を必ず入れること。
+`sRender` を `.setting` から作ると Auto Resolution が切れた 320x240 で生成され、シェイプが 1/12 の大きさで描かれる。ドキュメントの既定値（オン）とは違う。`parts.generator_image_tab()` を必ず入れること。
 
 ### Loader は使えない
 
-Resolve の Loader は EXR 前提で、PNG を渡すとレンダースレッドごと落ちる。
-テンプレートから画像ファイルを読むことはできない。
+Resolve の Loader は EXR 前提で、PNG を渡すとレンダースレッドごと落ちる。テンプレートから画像ファイルを読むことはできない。
 
 ### ID コンボは FuID で書く
 
-`ApplyMode` や Background の `Type` のような ID コンボ／ID マルチボタンは
-`Input { Value = FuID { "Multiply" } }` の形。文字列をそのまま書くと入力が空に
-なり、ツールがレンダーに失敗する。`engine.fuid()` を使う。
+`ApplyMode` や Background の `Type` のような ID コンボ／ID マルチボタンは `Input { Value = FuID { "Multiply" } }` の形。文字列をそのまま書くと入力が空になり、ツールがレンダーに失敗する。`engine.fuid()` を使う。
+
+### 重ねたシェイプは AllowCombining を切る
+
+既定の `AllowCombining = 1` のままだと、重ねた花弁と芯がひとつの形として塗り分けられ、中心に穴が空く。
 
 ### 幕はマスクで切ってから動かす
 
-先に Transform でずらしてからマスクを掛けると、マスクが画面に固定されて
-幕が動かない。`RectangleMask` → `BrightnessContrast(MultiplyByMask)` →
-`Transform` の順にする。
+先に Transform でずらしてからマスクを掛けると、マスクが画面に固定されて幕が動かない。`RectangleMask` → `BrightnessContrast(MultiplyByMask)` → `Transform` の順にする。
 
 ### きらきらはノイズの閾値抜きでは作れない
 
-FastNoise を高コントラストにして峰だけ拾う作りだと、峰の広がりがそのまま出て
-金色の絨毯になる。4 条の星を個別に置き、各自の周期で瞬かせるほうが、
-形も密度も狙いどおりになる。
+FastNoise を高コントラストにして峰だけ拾う作りだと、峰の広がりがそのまま出て金色の絨毯になる。4 条の星を個別に置き、各自の周期で瞬かせるほうが、形も密度も狙いどおりになる。
+
+### Shape 座標のフレーム上端は 0.5 ではない
+
+Shape ツールの座標はフレーム幅が 1.0 なので、16:9 ならフレーム上端は 0.28125。0.5 と思って置くと画面外に出る。
 
 ## 確認用の書き出し
 
