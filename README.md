@@ -9,8 +9,11 @@ DaVinci Resolve 用のタイトル素材。社交ダンスのイベント（夫�
 | 項目 | 内容 |
 |---|---|
 | DaVinci Resolve | Studio 21.2.2 で確認。Fusion Title テンプレートと Shape ツールを使うため、18 以降が必要 |
+| Blender | 5.0.1 で確認。赤い幕の素材を作り直すときだけ必要で、テンプレートを使うだけなら要らない |
+| ffmpeg | 連番 PNG を ProRes 4444 にまとめるときだけ必要。Homebrew で入る |
+| Pillow | `tools/preview_motifs.py` でモチーフの形を確認するときだけ必要 |
 | OS | macOS で確認（Apple Silicon）。テンプレート自体は OS 非依存だが、`build.py` の既定の配置先は macOS のパス |
-| Python | 3.9 以降。標準ライブラリのみ使用し、外部パッケージは不要 |
+| Python | 3.9 以降。`build.py` は標準ライブラリのみで動く |
 | フォント | Snell Roundhand（筆記体）と Playfair Display（セリフ体）。未インストールだと Text+ がレンダーに失敗して何も出ない。Inspector でインストール済みのフォントに変えれば使える |
 | 想定フレームサイズ | 16:9。Shape 座標がフレーム幅基準のため、他のアスペクトでは装飾の縦位置がずれる |
 
@@ -60,10 +63,31 @@ Resolve はテンプレートの追加をホットリロードする。書き出
 
 ## 赤い幕
 
-`10 Curtain Reveal` は、布地も飾り幕もすべて Fusion の中で作っている。
+赤い幕は 2 通り用意してある。
+
+### 3D の布シミュレーション（`blender/curtain.py`）
+
+市販の幕素材がどう作られているかを調べたところ、3D の布シミュレーションをアルファ付きでレンダーしたものか、実物の布を黒バックで撮影したもののどちらかだった。平面を左右にずらす作りは見当たらない。実際、後述の Fusion 版では布が寄らないので立体的な開閉にならない。
+
+```sh
+/Applications/Blender.app/Contents/MacOS/Blender -b -P blender/curtain.py -- \
+    --out media/curtain_hd --width 1920 --height 1080 --samples 32
+
+ffmpeg -framerate 24 -i media/curtain_hd/curtain_%04d.png \
+    -c:v prores_ks -profile:v 4444 -pix_fmt yuva444p10le -alpha_bits 16 \
+    media/curtain_open_1080.mov
+```
+
+幕を 1 枚ずつひだ付きの板ポリゴンとして吊り、上端だけをピン留めして外へ寄せる。残りの頂点は布シミュレーションが引きずって畳む。背景は透明なので、Resolve では上のトラックに置くだけで下のクリップが透けて見える。閉じる動きが要るときはクリップを逆再生する。
+
+出力は `media/` に置く。容量が大きいので Git では追跡しない。
+
+### Fusion だけで作る版（`10 Curtain Reveal`）
+
+素材ファイルを使わず、布地も飾り幕もすべて Fusion の中で作る。立体感では 3D 版に及ばないが、Inspector だけで色も尺も変えられて、素材の管理が要らない。
 
 - 縦じわは大小 2 枚のノイズを重ね、その明るさで「影の赤」と「照りの赤」を混ぜる
-- 幕は外端を支点に横方向だけ縮めながら引く。布が寄ってしわが詰まるので、平行移動だけのときより実物らしく見える
+- 幕は外端を支点に横方向だけ縮めながら引く
 - 上部の飾り幕は裾が波打ち、縁に金のモールが入って、後ろの幕に影を落とす（**Show Valance** で消せる）
 - **Background Color** と **Background Opacity** で、幕の奥の背景を指定できる。黒でも白でも好きな色にでき、不透明度 0 にすれば透明になるので、エンディングで映像の上から幕を閉じる使い方もできる
 - **Show Title** のチェックを外すと文字が消える。ロゴ画像を出したいときは文字を切って、ロゴを別のクリップとして上のトラックに重ねる
@@ -94,6 +118,8 @@ TOut = clamp((comp.RenderEnd - time)    / (OutPct/100 * DUR))
 | `engine.py` | タイミングエンジン（Ctrl ツール）と GroupOperator ビルダー |
 | `parts.py` | 2 行テキスト、モチーフ、罫線、冠、赤い幕、きらきら、合成 |
 | `build.py` | 各テンプレートの定義と書き出し |
+| `blender/curtain.py` | 赤い幕の布シミュレーションとレンダー |
+| `tools/preview_motifs.py` | モチーフの形だけを PNG に描いて確かめる |
 
 ## Fusion で踏んだ落とし穴
 
@@ -134,6 +160,24 @@ FastNoise を高コントラストにして峰だけ拾う作りだと、峰の�
 ### Shape 座標のフレーム上端は 0.5 ではない
 
 Shape ツールの座標はフレーム幅が 1.0 なので、16:9 ならフレーム上端は 0.28125。0.5 と思って置くと画面外に出る。
+
+### 金 1 色では塗りの重なりを見せられない
+
+同じ色の形を重ねても境目が出ないので、花弁が溶けて丸い塊になる。重なりを見せたい形（バラ）は塗らずに線で描く。
+
+## Blender で踏んだ落とし穴
+
+### ノードもソケットも UI 言語で訳される
+
+`nodes["Principled BSDF"]` も `inputs["Base Color"]` も、日本語 UI では引けない。変わらないのは `bl_idname` と `identifier` なので、そちらで探す。
+
+### 4.4 以降は action.fcurves が無い
+
+アクションがスロット構造になったので、`action.layers[].strips[].channelbags[].fcurves` をたどる。
+
+### 寄せるだけでは裾が中央に残る
+
+上端を縮めるだけだと、垂れた裾が振り子のように中央へ戻ってくる。束ごと画面の外まで逃がす。
 
 ## 確認用の書き出し
 
