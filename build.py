@@ -38,6 +38,7 @@ from lowerthirds import (
 from logos import (
     add_cinematic,
     add_logo_loader,
+    add_logo_shadow,
     add_rays,
     add_rule_pair,
     add_shine,
@@ -523,16 +524,30 @@ def place_logo_flank(t, index, label, shapes):
         nm = f"{label}{side}"
         # sTransform の入力は XOffset/YOffset/XSize/YSize/ZRotation。
         # Center/Size/Angle は別のツールの名前で、ここでは通らない。
+        #
+        # 左右を ±90 度の回転で作ってはいけない。枝は根元から先へ
+        # 細くなり、花にも向きのばらつきが焼き込まれているので点対称では
+        # なく、+90 と -90 は鏡像ではなく 180 度回転の関係になる。
+        # 右と同じ向きに回したうえで、左だけ横を反転する。
         t.tool(
             nm,
             "sTransform",
             {
                 "Input": I(op=shapes),
-                "XOffset": I(expr=f"{sign}*Ctrl.OrnSpread"),
-                "YOffset": I(0.0),
-                "XSize": I(expr="Ctrl.OrnScale"),
+                # ロゴの端からの隙間で置く。絶対位置にすると、
+                # 横長のロゴを入れたときに枝が重なる。
+                "XOffset": I(
+                    expr=f"{sign}*(0.31*Ctrl.LogoSize+Ctrl.OrnSpread)"
+                ),
+                # 枝は根元から先へ伸びるので、回すと重心が下へずれる。
+                # 伸びたぶんの半分を戻してロゴと高さを揃える。
+                "YOffset": I(expr="0.043*Ctrl.OrnScale"),
+                "XSize": I(expr=("-1*" if sign < 0 else "") + "Ctrl.OrnScale"),
                 "YSize": I(expr="Ctrl.OrnScale"),
-                "ZRotation": I(sign * -90),
+                # X を反転すると回転の向きも反転する。
+                # 右と同じ -90 を左にも与えると、鏡像ではなく
+                # 180 度ずれた形（片方が上、片方が下）になる。
+                "ZRotation": I(90 if sign < 0 else -90),
             },
             pos=(-2000 + 140 * index, 120 + 70 * sign),
         )
@@ -549,11 +564,16 @@ def _logo_ctrl(t, *, motif=False, **kw):
         m_c, m_i = motif_controls()
         c.update(m_c)
         i.update(m_i)
-        o_c, o_i = ornament_controls(spread=0.21, scale=1.9)
+        o_c, o_i = ornament_controls(spread=0.06, scale=1.5)
         c.update(o_c)
         i.update(o_i)
+    # LabelControl は「次に続く N 本」を畳む。数が多いと次の見出し自体を
+    # 巻き込み、Inspector の入れ子が狂う。公開する本数と必ず一致させる。
+    # Logo: Logo Image / Logo Size / Offset X / Offset Y / Shadow = 5
+    # Accent: Show Accent / Accent Color の R,G,B = 4
+    #   （Laurel だけ Motif / Spread / Scale が増えて 7）
     h_c, h_i = _headers(("HdrText", "Logo", 5),
-                        ("HdrOrn", "Accent", 5),
+                        ("HdrOrn", "Accent", 7 if motif else 4),
                         ("HdrAnim", "Animation", 4))
     c.update(h_c)
     i.update(h_i)
@@ -564,80 +584,90 @@ def _logo_ctrl(t, *, motif=False, **kw):
 def _logo_base(group, *, motif=False, **kw):
     t = Template(group, category="Generators")
     _logo_ctrl(t, motif=motif, **kw)
-    return t, add_logo_loader(t)
+    xf = add_logo_loader(t)
+    # 影はどの型にも敷く。実写の上でロゴが読めるかはここで決まる
+    shadow = add_logo_shadow(t, xf)
+    return t, xf, shadow
 
 
 def logo_veil():
     """霞の向こうから像を結ぶ。下に細い金の罫線が左右へ伸びる。"""
-    t, xf = _logo_base("ElegantLogoVeil")
+    t, xf, sh = _logo_base("ElegantLogoVeil")
     soft = add_veil(t, xf)
     rule = add_rule_pair(t)
-    finish_logo(t, [(soft, "Ctrl.E0"),
+    finish_logo(t, [(sh, "Ctrl.E0*Ctrl.Shadow"), (soft, "Ctrl.E0"),
                     (rule, "Ctrl.E2*Ctrl.ShowAccent")], label="Logo")
     return "30 Logo Veil", t.render(), "Generators"
 
 
 def logo_shine():
     """ロゴの内側だけを金の光が横切る。"""
-    t, xf = _logo_base("ElegantLogoShine")
+    t, xf, sh = _logo_base("ElegantLogoShine")
     shine = add_shine(t, xf)
-    finish_logo(t, [(xf, "Ctrl.E0"),
-                    (shine, "Ctrl.ShowAccent", "Screen")], label="Logo")
+    finish_logo(t, [(sh, "Ctrl.E0*Ctrl.Shadow"), (xf, "Ctrl.E0"),
+                    (shine, "Ctrl.E0*Ctrl.ShowAccent", "Screen")], label="Logo")
     return "31 Logo Shine", t.render(), "Generators"
 
 
 def logo_laurel():
     """ロゴの左右にモチーフの小枝が開く。教室・サークル向け。"""
-    t, xf = _logo_base("ElegantLogoLaurel", motif=True, size=0.46)
+    t, xf, sh = _logo_base("ElegantLogoLaurel", motif=True, size=0.46)
     orn = add_motif_ornament(t, place_logo_flank, stage=2)
-    finish_logo(t, [(xf, "Ctrl.E0"),
+    finish_logo(t, [(sh, "Ctrl.E0*Ctrl.Shadow"), (xf, "Ctrl.E0"),
                     (orn, "Ctrl.ShowAccent*Ctrl.OrnOpacity")], label="Logo")
     t.expose("Ctrl", "Motif", "Motif", default=0)
-    t.expose("Ctrl", "OrnSpread", "Accent Spread", default=0.21)
-    t.expose("Ctrl", "OrnScale", "Accent Scale", default=1.9)
+    t.expose("Ctrl", "OrnSpread", "Accent Gap", default=0.06)
+    t.expose("Ctrl", "OrnScale", "Accent Scale", default=1.5)
     return "32 Logo Laurel", t.render(), "Generators"
 
 
 def logo_pop():
     """キレよく拡大して着地。光条が一瞬走る。"""
-    t, xf = _logo_base("ElegantLogoPop")
+    t, xf, sh = _logo_base("ElegantLogoPop")
     # 行き過ぎて戻る。戻り幅は小さくしないと、素材として落ち着かない
+    # 行き過ぎて戻る。以前の式は A0=1 で 1.03 になり、3% 大きいまま
+    # 止まっていた（しかも sin の項は行き過ぎではなく途中のへこみ）。
+    # イージング前の生の進行 PI0 を使うと、厳密に等倍で止められる。
     t.tool("PopXf", "Transform", {
         "Input": I(op=xf),
-        "Size": I(expr="0.82+0.21*Ctrl.A0-0.03*sin(min(1,Ctrl.A0)*3.1416)"),
+        "Size": I(expr="1-0.20*(1-Ctrl.A0)"
+                       "+0.055*max(0,sin((Ctrl.PI0-0.55)*6.9813))"),
+        # 動いているあいだだけブレる。止まれば速度 0 なので消える
+        "MotionBlur": I(1), "Quality": I(4), "ShutterAngle": I(180),
     }, pos=(-560, 0))
     rays = add_rays(t)
-    finish_logo(t, [("PopXf", "Ctrl.E0"),
+    finish_logo(t, [(sh, "Ctrl.E0*Ctrl.Shadow"), ("PopXf", "Ctrl.E0"),
                     (rays, "Ctrl.ShowAccent")], label="Logo")
     return "35 Logo Pop", t.render(), "Generators"
 
 
 def logo_slide():
     """横からすべって止まり、下を帯が走る。"""
-    t, xf = _logo_base("ElegantLogoSlide")
+    t, xf, sh = _logo_base("ElegantLogoSlide")
     t.tool("SlideXf", "Transform", {
         "Input": I(op=xf),
         "Center": I(expr="Point(0.5-0.085*(1-Ctrl.A0), 0.5)"),
+        "MotionBlur": I(1), "Quality": I(4), "ShutterAngle": I(180),
     }, pos=(-560, 0))
     bar = add_under_bar(t)
-    finish_logo(t, [("SlideXf", "Ctrl.E0"),
+    finish_logo(t, [(sh, "Ctrl.E0*Ctrl.Shadow"), ("SlideXf", "Ctrl.E0"),
                     (bar, "Ctrl.E2*Ctrl.ShowAccent")], label="Logo")
     return "36 Logo Slide", t.render(), "Generators"
 
 
 def logo_cinematic():
     """暗がりから像が立ち上がり、ゆっくり寄って止まる。"""
-    t, xf = _logo_base("ElegantLogoCinematic", color=(1.0, 0.97, 0.92))
+    t, xf, sh = _logo_base("ElegantLogoCinematic", color=(1.0, 0.97, 0.92))
     cine = add_cinematic(t, xf)
-    finish_logo(t, [(cine, "Ctrl.E0")], label="Logo", accent=False)
+    finish_logo(t, [(sh, "Ctrl.E0*Ctrl.Shadow"), (cine, "Ctrl.E0")], label="Logo", accent=False)
     return "40 Logo Cinematic", t.render(), "Generators"
 
 
 def logo_street():
     """色収差のずれが寄り集まって像が合う。ストリート寄り。"""
-    t, xf = _logo_base("ElegantLogoStreet", color=(1.0, 0.97, 0.92))
+    t, xf, sh = _logo_base("ElegantLogoStreet", color=(1.0, 0.97, 0.92))
     sp = add_split(t, xf)
-    finish_logo(t, [(sp, "Ctrl.E0")], label="Logo", accent=False)
+    finish_logo(t, [(sh, "Ctrl.E0*Ctrl.Shadow"), (sp, "Ctrl.E0")], label="Logo", accent=False)
     return "41 Logo Street", t.render(), "Generators"
 
 

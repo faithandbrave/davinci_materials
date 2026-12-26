@@ -45,8 +45,9 @@ def parse_args(argv):
     p.add_argument("--subdiv-z", type=int, default=60)
     p.add_argument("--pleats", type=int, default=9)
     p.add_argument("--still", type=int, default=0, help="この 1 フレームだけ書き出す")
-    p.add_argument("--smooth", type=float, default=3.0,
-                   help="揺れをならす強さ（フレーム）。0 でシミュレーションのまま")
+    p.add_argument("--smooth", type=float, default=16.0,
+                   help="揺れをならす強さ（フレーム）。0 でシミュレーションのまま。"
+                        "16 以上は横揺れの数値が頭打ちになる")
     p.add_argument("--panel-h", type=float, default=None,
                    help="幕の丈。裾が画面に入ると振れて目立つので長めに取る")
     p.add_argument("--air-damp", type=float, default=7.0,

@@ -119,7 +119,45 @@ def add_logo_loader(t, name="Logo", *, ctrl="Ctrl", pos=(-900, 0)):
     return xf
 
 
-def logo_controls(*, size=0.6, color=SOFT_GOLD):
+def add_logo_shadow(t, logo_xf, *, ctrl="Ctrl", pos=(-500, 300)):
+    """ロゴの下に敷く、ぼかした影。
+
+    7 種とも平板に合成していると、ロゴが映像の上に浮いて見える。
+    明るいダンスフロアに白や金のロゴを置くと読めなくもなる。
+    影を 1 枚敷くだけで「乗っている」ように見え、可読性も上がる。
+    既定は薄めにして、要るときに Shadow で上げる。
+    """
+    t.tool(
+        "ShadowXf",
+        "Transform",
+        {
+            "Input": I(op=logo_xf),
+            "Center": I(
+                expr=f"Point(0.5+{ctrl}.OffsetX, 0.5+{ctrl}.OffsetY-0.0045)"
+            ),
+            "Size": I(expr=f"{ctrl}.LogoSize"),
+        },
+        pos=pos,
+    )
+    t.tool(
+        "ShadowBlur",
+        "Blur",
+        {"Input": I(op="ShadowXf"), "XBlurSize": I(9)},
+        pos=(pos[0] + 110, pos[1]),
+    )
+    t.tool(
+        "ShadowDark",
+        "ColorGain",
+        {
+            "Input": I(op="ShadowBlur"),
+            "GainRed": I(0), "GainGreen": I(0), "GainBlue": I(0),
+        },
+        pos=(pos[0] + 220, pos[1]),
+    )
+    return "ShadowDark"
+
+
+def logo_controls(*, size=0.6, color=SOFT_GOLD, shadow=0.35):
     r, g, b = color
     controls = Ordered(
         {
@@ -130,6 +168,7 @@ def logo_controls(*, size=0.6, color=SOFT_GOLD):
             "AccentGreen": uc_slider_clamped("", g, 0, 1),
             "AccentBlue": uc_slider_clamped("", b, 0, 1),
             "ShowAccent": uc_check("Show Accent", 1),
+            "Shadow": uc_slider_clamped("Shadow", shadow, 0, 1),
         }
     )
     inputs = {
@@ -140,6 +179,7 @@ def logo_controls(*, size=0.6, color=SOFT_GOLD):
         "AccentGreen": I(g),
         "AccentBlue": I(b),
         "ShowAccent": I(1),
+        "Shadow": I(shadow),
     }
     return controls, inputs
 
@@ -150,6 +190,7 @@ def expose_logo(t, ctrl="Ctrl", *, label="Logo", accent=True):
     t.expose(ctrl, "LogoSize", "Logo Size", default=0.6)
     t.expose(ctrl, "OffsetX", "Offset X", default=0.0)
     t.expose(ctrl, "OffsetY", "Offset Y", default=0.0)
+    t.expose(ctrl, "Shadow", "Shadow", default=0.35)
     if accent:
         t.expose(ctrl, "HdrOrn", "Accent")
         t.expose(ctrl, "ShowAccent", "Show Accent", default=1)
@@ -197,20 +238,26 @@ def add_veil(t, logo_xf, *, ctrl="Ctrl", pos=(-600, 0)):
         "SoftGlow",
         {
             "Input": I(op=soft),
-            "XGlowSize": I(expr=f"6+40*(1-{ctrl}.A0)"),
-            "Gain": I(expr=f"0.25+0.55*(1-{ctrl}.A0)"),
+            # 止まったら厳密に 0。残すと最後までロゴが滲む
+            "XGlowSize": I(expr=f"10+44*(1-{ctrl}.A0)"),
+            "Gain": I(expr=f"0.62*(1-{ctrl}.A0)^1.4"),
         },
         pos=(pos[0] + 110, pos[1]),
     )
     return glow
 
 
-def add_rule_pair(t, *, ctrl="Ctrl", y=0.30, span=0.30, width=0.0012,
+def add_rule_pair(t, *, ctrl="Ctrl", span=0.30, width=0.0019,
                   stage=2, pos=(-900, 300)):
-    """ロゴの下で左右へ伸びる細い罫線。"""
+    """ロゴの下で左右へ伸びる細い罫線。
+
+    縦位置はロゴの大きさに追従させる。絶対位置にすると、ロゴを
+    大きくしたときに絵柄の内側に線が引かれてしまう。
+    太さは 1920 幅で 3.6px。2px 台にすると 720p に落としたときに
+    アンチエイリアスでちらつく。
+    """
     from parts import render_shapes, shape_polyline
 
-    g = f"{ctrl}.A{stage}*{ctrl}.B{stage}"
     names = []
     for side, sign in (("R", 1), ("L", -1)):
         nm = f"Rule{side}"
@@ -227,8 +274,14 @@ def add_rule_pair(t, *, ctrl="Ctrl", y=0.30, span=0.30, width=0.0012,
                 "Solid": I(0),
                 "BorderWidth": I(width),
                 "CapStyle": I(0),
-                "WriteLength": I(expr=g),
-                "Translate.Y": I((y - 0.5) / (16 / 9)),
+                # 消えるときは Blend に任せる。WriteLength に B を掛けると
+                # 線が中央へ巻き戻り、その動きに目が行く。
+                "WriteLength": I(expr=f"{ctrl}.A{stage}"),
+                # sPolygon の位置は Center。Translate.Y は効かず、
+                # 線がロゴの中心を貫通したままになる。
+                "Center": I(
+                    expr=f"Point(0, -(0.285*{ctrl}.LogoSize+0.030))"
+                ),
                 **_accent(ctrl),
             },
             pos=(pos[0], pos[1] + 60 * sign),
@@ -257,16 +310,24 @@ def add_shine(t, logo_xf, *, ctrl="Ctrl", stage=1, pos=(-600, 200)):
             "GlobalOut": I(20000),
             "Type": I(__import__("engine").fuid("Gradient")),
             "GradientType": I(__import__("engine").fuid("Linear")),
-            "Start": I(expr=f"Point(-0.35+1.7*{ctrl}.A{stage}, 0.1)"),
-            "End": I(expr=f"Point(-0.12+1.7*{ctrl}.A{stage}, 0.9)"),
+            # 線形グラデーションの縞は軸と直交する。縦帯を横に走らせたい
+            # なら、軸はほぼ水平でなければならない。ここを縦軸にすると
+            # 水平の帯が斜めに流れる、まるで違うものになる。
+            "Start": I(expr=f"Point(-0.70+1.80*{ctrl}.A{stage}, 0.68)"),
+            "End": I(expr=f"Point(0.52+1.80*{ctrl}.A{stage}, 0.32)"),
             "Gradient": I(
                 __import__("fusionfmt").Raw(
+                    # 芯と裾の 2 段にする。1 段だと帯が細く、
+                    # ロゴ上のある 1 点が光る時間が 3 フレームほどしかない。
+                    # 芯を 1 より明るくしておくと、後段のグローで滲む。
                     "Gradient {\n"
                     "\t\t\t\t\t\t\t\tColors = {\n"
                     "\t\t\t\t\t\t\t\t\t[0] = { 0, 0, 0, 0 },\n"
-                    "\t\t\t\t\t\t\t\t\t[0.42] = { 0, 0, 0, 0 },\n"
-                    "\t\t\t\t\t\t\t\t\t[0.5] = { 1, 0.92, 0.72, 1 },\n"
-                    "\t\t\t\t\t\t\t\t\t[0.58] = { 0, 0, 0, 0 },\n"
+                    "\t\t\t\t\t\t\t\t\t[0.34] = { 0, 0, 0, 0 },\n"
+                    "\t\t\t\t\t\t\t\t\t[0.44] = { 1.3, 1.18, 0.92, 0.55 },\n"
+                    "\t\t\t\t\t\t\t\t\t[0.5] = { 2.4, 2.2, 1.7, 1 },\n"
+                    "\t\t\t\t\t\t\t\t\t[0.56] = { 1.3, 1.18, 0.92, 0.55 },\n"
+                    "\t\t\t\t\t\t\t\t\t[0.66] = { 0, 0, 0, 0 },\n"
                     "\t\t\t\t\t\t\t\t\t[1] = { 0, 0, 0, 0 }\n"
                     "\t\t\t\t\t\t\t\t}\n"
                     "\t\t\t\t\t\t\t}"
@@ -301,13 +362,18 @@ def add_rays(t, *, ctrl="Ctrl", count=16, stage=1, radius=0.42, pos=(-900, 400))
     """一瞬だけ走る放射状の光条。元気系の仕上げ。"""
     from parts import render_shapes, shape_polyline
 
-    # 立ち上がりで一瞬だけ出て、すぐ消える
+    # 速く立ち上がって、尾を引いて消える。イージング後の A ではなく
+    # 生の進行 PI を使う。A はピークがロゴの動いている最中に来る。
     g = f"{ctrl}.A{stage}"
-    life = f"max(0,sin(min(1,{g})*3.1416))^1.6"
+    life = (f"min(1,max(0,({ctrl}.PI0-0.44)/0.08))"
+            f"*max(0,1-({ctrl}.PI0-0.52)/0.48)^1.5")
     names = []
     for i in range(count):
         a = 2 * math.pi * i / count
-        inner, outer = 0.16, radius
+        # シェイプ座標はフレーム幅基準なので、画面の半分の高さは
+        # 0.5/(16/9) = 0.281 しかない。縦方向は短くしないと切れる。
+        inner = 0.16
+        outer = radius * (0.62 + 0.38 * abs(math.cos(a)))
         nm = f"Ray{i}"
         sp = shape_polyline(
             t, nm,
@@ -323,15 +389,24 @@ def add_rays(t, *, ctrl="Ctrl", count=16, stage=1, radius=0.42, pos=(-900, 400))
                 "BorderWidth": I(0.0022),
                 "CapStyle": I(1),
                 "Size": I(expr=f"0.75+0.45*{g}"),
-                "Opacity": I(expr=f"0.7*{life}"),
+                "Opacity": I(expr=f"0.9*{life}"),
                 **_accent(ctrl),
             },
             pos=(pos[0] + 40 * i, pos[1]),
             DrawMode="ModifyOnly",
         )
         names.append(nm)
-    return render_shapes(t, names, name="RayRender", merge="RayShapes",
-                         pos=(pos[0] + 40 * (count + 1), pos[1]))
+    r = render_shapes(t, names, name="RayRender", merge="RayShapes",
+                      pos=(pos[0] + 40 * (count + 1), pos[1]))
+    # 細い線は実写の上では読めない。滲ませて初めて光に見える
+    t.tool(
+        "RayGlow",
+        "Glow",
+        {"Input": I(op=r), "XGlowSize": I(9), "Glow": I(0.4),
+         "BlendClone": I(1.0)},
+        pos=(pos[0] + 40 * (count + 2), pos[1]),
+    )
+    return "RayGlow"
 
 
 def finish_logo(t, layers, *, label="Logo", accent=True):
@@ -344,12 +419,13 @@ def finish_logo(t, layers, *, label="Logo", accent=True):
 # ------------------------------------------------------ 36 Logo Slide
 
 
-def add_under_bar(t, *, ctrl="Ctrl", stage=2, y=0.355, span=0.34,
-                  thick=0.010, pos=(-900, 420)):
+def add_under_bar(t, *, ctrl="Ctrl", stage=2, span=0.26,
+                  thick=0.0035, pos=(-900, 420)):
     """ロゴの下を左から右へ走る帯。元気系の区切り。"""
     from parts import render_shapes
 
-    g = f"{ctrl}.A{stage}*{ctrl}.B{stage}"
+    # 消えるときに縮んで戻らないよう、ここでも B を掛けない
+    g = f"{ctrl}.A{stage}"
     t.tool(
         "Bar",
         "sRectangle",
@@ -358,7 +434,7 @@ def add_under_bar(t, *, ctrl="Ctrl", stage=2, y=0.355, span=0.34,
             "Height": I(thick),
             # 左端を固定したまま伸ばす
             "Translate.X": I(expr=f"{-span:.4f}+{span:.4f}*{g}"),
-            "Translate.Y": I((y - 0.5) / ASPECT_R),
+            "Translate.Y": I(expr=f"-(0.285*{ctrl}.LogoSize+0.030)"),
             "Solid": I(1),
             "AllowCombining": I(0),
             **_accent(ctrl),
@@ -392,30 +468,51 @@ def add_cinematic(t, logo_xf, *, ctrl="Ctrl", pos=(-600, 0)):
         },
         pos=pos,
     )
-    lift = "LogoLift"
-    t.tool(
-        lift,
-        "BrightnessContrast",
-        {
-            "Input": I(op=push),
-            # 暗がりから持ち上げる。アルファは触らない
-            "Gain": I(expr=f"0.12+0.88*{ctrl}.A0"),
-            "Lift": I(0),
-        },
-        pos=(pos[0] + 110, pos[1]),
-    )
+    # 明るさを式で上げ下げして「暗がりから」を表そうとすると、
+    # RGB だけが暗いまま不透明なロゴ＝実写の上では黒い塊になる。
+    # 出入りは合成の不透明度に任せ、ここでは触らない。
     bloom = "LogoBloom"
     t.tool(
         bloom,
         "SoftGlow",
         {
-            "Input": I(op=lift),
-            "XGlowSize": I(expr=f"8+46*(1-{ctrl}.A0)"),
-            "Gain": I(expr=f"0.18+0.5*(1-{ctrl}.A0)"),
+            "Input": I(op=push),
+            # 止まったら厳密に 0 にする。わずかでも残すと、
+            # 細いセリフ体のロゴが最後まで滲んだままになる。
+            "XGlowSize": I(expr=f"10+44*(1-{ctrl}.A0)"),
+            "Gain": I(expr=f"0.62*(1-{ctrl}.A0)^1.4"),
+        },
+        pos=(pos[0] + 110, pos[1]),
+    )
+    # 横にだけ伸びる滲み。中央を塞がないまま、フィルムらしさが出る。
+    # Glow に YGlowSize はない（検査器が警告していたのを無視して
+    # 入れたら、ツールが何も出力しなくなり影だけが見えた）。
+    # 横方向だけぼかすなら DirectionalBlur が正しい。
+    streak = "LogoStreak"
+    t.tool(
+        streak,
+        "DirectionalBlur",
+        {
+            "Input": I(op=bloom),
+            "Type": I(0),
+            "Length": I(expr=f"0.010*(1-{ctrl}.A0)^0.8"),
+            "Angle": I(0),
         },
         pos=(pos[0] + 220, pos[1]),
     )
-    return bloom
+    mix = "LogoStreakMix"
+    t.tool(
+        mix,
+        "Merge",
+        {
+            "Background": I(op=bloom),
+            "Foreground": I(op=streak),
+            "ApplyMode": I(__import__("engine").fuid("Screen")),
+            "Blend": I(expr=f"0.55*(1-{ctrl}.A0)^0.8"),
+        },
+        pos=(pos[0] + 330, pos[1]),
+    )
+    return mix
 
 
 # ------------------------------------------------------- 41 Logo Street
@@ -445,7 +542,6 @@ def add_split(t, logo_xf, *, ctrl="Ctrl", amount=0.022, pos=(-600, 260)):
             "ColorGain",
             {
                 "Input": I(op=nm),
-                "LockRGB": I(0),
                 "GainRed": I(expr=f"1-{1 - col[0]:.4f}*{mix}"),
                 "GainGreen": I(expr=f"1-{1 - col[1]:.4f}*{mix}"),
                 "GainBlue": I(expr=f"1-{1 - col[2]:.4f}*{mix}"),
@@ -462,14 +558,17 @@ def add_split(t, logo_xf, *, ctrl="Ctrl", amount=0.022, pos=(-600, 260)):
         },
         pos=(pos[0] + 220, pos[1]),
     )
-    # 寄り集まったあとは素のロゴに戻す（色が残ると使いにくい）
+    # 素のロゴを下に置き、分離ぶんを上から Screen で足して 0 まで抜く。
+    # 逆（分離を下、素を上）にすると、止まったあとも下に
+    # 「ロゴを Screen したロゴ」が残り、半透明の縁が明るく縁取られる。
     t.tool(
         "SplitOut",
         "Merge",
         {
-            "Background": I(op="SplitMix"),
-            "Foreground": I(op=logo_xf),
-            "Blend": I(expr=f"{ctrl}.A0"),
+            "Background": I(op=logo_xf),
+            "Foreground": I(op="SplitMix"),
+            "ApplyMode": I(__import__("engine").fuid("Screen")),
+            "Blend": I(expr=f"0.9*(1-{ctrl}.A0)"),
         },
         pos=(pos[0] + 330, pos[1]),
     )

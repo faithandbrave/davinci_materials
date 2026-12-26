@@ -44,6 +44,9 @@ SERIAL_RE = re.compile(r"^(Input|Foreground|Background)\d+$")
 FAMILIES = {
     "sPolygon": "shape", "sEllipse": "shape", "sRectangle": "shape",
     "sStar": "shape", "sNGon": "shape", "sText": "shape",
+    # Glow と SoftGlow をまとめようとしたが、まとめた結果
+    # Glow.YGlowSize の警告が消え、実際にそれでツールが出力しなくなった。
+    # 名前が似ていても入力は別。まとめてはいけない。
 }
 
 #: どの道具にもある共通の入力。個別の前例を求めない。
