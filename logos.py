@@ -1117,3 +1117,98 @@ def add_slice_reveal(t, logo_xf, *, ctrl="Ctrl", bands=7, pos=(-600, 0)):
         )
         below = mg
     return below
+
+
+# ------------------------------------------- 49 Logo Bug（隅置き）
+
+
+def add_logo_bug(t, *, ctrl="Ctrl", pos=(-900, 0)):
+    """画面の隅に小さく出し続けるロゴ。いわゆるロゴバグ。
+
+    ほかの 12 種はどれも中央に大きく出す。実写に重ねて測ると中央を
+    8〜31% 覆うので、本編を流しながらずっと出しておく用途には使えない。
+    記録映像で実際にいちばん使うのは、たぶんこの形。
+
+    位置はフレームの隅から一定の余白で決める。ロゴの大きさを変えても
+    隅からの距離が変わらないようにしておかないと、使うたびに
+    位置を合わせ直すことになる。
+    """
+    t.tool(
+        "Logo",
+        "Loader",
+        {"Clip1.PNGFormat.PostMultiply": I(1)},
+        pos=pos,
+        Clips=logo_clip(),
+    )
+    t.tool(
+        "LogoBox",
+        "Letterbox",
+        {"Input": I(op="Logo"), "Width": I(1920), "Height": I(1080),
+         "Mode": I(1), "HiQOnly": I(0)},
+        pos=(pos[0] + 110, pos[1]),
+    )
+    # Corner: 0=左上 1=右上 2=左下 3=右下
+    # 余白はロゴの大きさに連動させる。大きくすると隅に寄りすぎるため。
+    m = f"({ctrl}.Margin+{ctrl}.LogoSize*0.5)"
+    cx = (f"iif({ctrl}.Corner<0.5,{m},"
+          f"iif({ctrl}.Corner<1.5,1-{m},"
+          f"iif({ctrl}.Corner<2.5,{m},1-{m})))")
+    cy = f"iif({ctrl}.Corner<1.5,1-{m}*0.5625,{m}*0.5625)"
+    t.tool(
+        "LogoXf",
+        "Transform",
+        {
+            "Input": I(op="LogoBox"),
+            "Center": I(expr=f"Point({cx}+{ctrl}.OffsetX, {cy}+{ctrl}.OffsetY)"),
+            "Size": I(expr=f"{ctrl}.LogoSize"),
+        },
+        pos=(pos[0] + 220, pos[1]),
+    )
+    # 明るい床の上でも読めるよう、薄く影を敷く
+    t.tool(
+        "BugShadow",
+        "Transform",
+        {
+            "Input": I(op="LogoBox"),
+            "Center": I(
+                expr=f"Point({cx}+{ctrl}.OffsetX, {cy}+{ctrl}.OffsetY-0.0035)"
+            ),
+            "Size": I(expr=f"{ctrl}.LogoSize"),
+        },
+        pos=(pos[0] + 220, pos[1] + 120),
+    )
+    t.tool(
+        "BugShadowBlur",
+        "Blur",
+        {"Input": I(op="BugShadow"), "XBlurSize": I(7)},
+        pos=(pos[0] + 330, pos[1] + 120),
+    )
+    t.tool(
+        "BugShadowDark",
+        "ColorGain",
+        {"Input": I(op="BugShadowBlur"), "GainRed": I(0),
+         "GainGreen": I(0), "GainBlue": I(0)},
+        pos=(pos[0] + 440, pos[1] + 120),
+    )
+    return "LogoXf", "BugShadowDark"
+
+
+def bug_controls(*, size=0.13, margin=0.075, corner=3, shadow=0.45):
+    controls = Ordered(
+        {
+            "LogoSize": uc_slider("Logo Size", size, 0.03, 0.5),
+            "Corner": uc_slider_clamped("Corner (0=TL 1=TR 2=BL 3=BR)",
+                                        corner, 0, 3),
+            "Margin": uc_slider("Margin", margin, 0.0, 0.25),
+            "OffsetX": uc_slider("Offset X", 0.0, -0.3, 0.3),
+            "OffsetY": uc_slider("Offset Y", 0.0, -0.3, 0.3),
+            "Shadow": uc_slider_clamped("Shadow", shadow, 0, 1),
+            "Opacity": uc_slider_clamped("Opacity", 0.85, 0, 1),
+        }
+    )
+    inputs = {
+        "LogoSize": I(size), "Corner": I(corner), "Margin": I(margin),
+        "OffsetX": I(0.0), "OffsetY": I(0.0), "Shadow": I(shadow),
+        "Opacity": I(0.85),
+    }
+    return controls, inputs

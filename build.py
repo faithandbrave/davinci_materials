@@ -61,6 +61,8 @@ from logos import (
     add_cinematic,
     add_logo_loader,
     add_logo_shadow,
+    add_logo_bug,
+    bug_controls,
     add_photo_frame,
     add_sweep_reveal,
     add_disc,
@@ -1215,6 +1217,41 @@ def logo_slice():
     return "48 Logo Slice", t.render(), "Generators"
 
 
+def logo_bug():
+    """画面の隅に小さく出し続けるロゴ。
+
+    ほかの 12 種はどれも中央に大きく出すので、本編を流しながら
+    ずっと出しておく用途には使えない（実写に重ねて測ると中央を
+    8〜31% 覆う）。記録映像で実際にいちばん使うのはこの形。
+    """
+    t = Template("ElegantLogoBug", category="Generators")
+    c, i = bug_controls()
+    h_c, h_i = _headers(("HdrText", "Logo", 7),
+                        ("HdrAnim", "Animation", 4))
+    c.update(h_c)
+    i.update(h_i)
+    t.add("Ctrl", ctrl_tool(c, i, pos=(-1800, -220), in_pct=8, out_pct=8))
+    xf, sh = add_logo_bug(t)
+    add_canvas(t)
+    add_output(t, stack(t, [(sh, "Ctrl.E0*Ctrl.Shadow*Ctrl.Opacity"),
+                            (xf, "Ctrl.E0*Ctrl.Opacity")]))
+    t.expose("Ctrl", "HdrText", "Logo")
+    t.expose("Logo", "Clip", "Logo Image")
+    t.expose("Ctrl", "LogoSize", "Logo Size", default=0.13)
+    t.expose("Ctrl", "Corner", "Corner (0=TL 1=TR 2=BL 3=BR)", default=3)
+    t.expose("Ctrl", "Margin", "Margin", default=0.075)
+    t.expose("Ctrl", "OffsetX", "Offset X", default=0.0)
+    t.expose("Ctrl", "OffsetY", "Offset Y", default=0.0)
+    t.expose("Ctrl", "Opacity", "Opacity", default=0.85)
+    t.expose("Ctrl", "Shadow", "Shadow", default=0.45)
+    t.expose("Ctrl", "HdrAnim", "Animation")
+    t.expose("Ctrl", "InEnable", "In Animation", default=1)
+    t.expose("Ctrl", "InPct", "In Duration (%)", default=8)
+    t.expose("Ctrl", "OutEnable", "Out Animation", default=1)
+    t.expose("Ctrl", "OutPct", "Out Duration (%)", default=8)
+    return "49 Logo Bug", t.render(), "Generators"
+
+
 BUILDERS = [
     sprig_large,
     sprig_lower_third,
@@ -1238,6 +1275,7 @@ BUILDERS = [
     logo_disco,
     logo_beat,
     logo_slice,
+    logo_bug,
     name_simple,
     name_couple,
     name_plate,

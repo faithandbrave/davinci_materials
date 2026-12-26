@@ -52,6 +52,7 @@ JOBS = [
     ("46 Logo Disco", None, "46_logo_disco"),
     ("47 Logo Beat", None, "47_logo_beat"),
     ("48 Logo Slice", None, "48_logo_slice"),
+    ("49 Logo Bug", None, "49_logo_bug"),
     ("50 Name Simple", None, "50_name_simple"),
     ("51 Name Couple", None, "51_name_couple"),
     ("52 Name Plate", None, "52_name_plate"),
