@@ -37,7 +37,7 @@ from render_previews import JOBS, connect  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CATEGORY = "Elegant Dance"
-PACKAGE = "Elegant Dance Titles"
+PACKAGE = "Elegant Dance"
 WIDE = (52, 29)
 WIDE2X = (104, 58)
 
@@ -52,21 +52,17 @@ THUMB_MOTIF = {
     "04 Vine Divider Corner": 3,
     "05 Wreath": 2,
 }
-
-
-def templates():
-    """build.py が書き出した .setting を、重複なく並べる。"""
-    seen, out = set(), []
-    for template, _motif, _name in JOBS:
-        if template not in seen:
-            seen.add(template)
-            out.append(template)
-    return out
+#: Generators は Titles と入れ方の API が違う
+GENERATORS = {"10", "20", "21", "22", "23"}
 
 
 def build_settings(stage: str):
-    """build.py を走らせて .setting を stage に出す。"""
-    dest = os.path.join(stage, "Edit", "Titles", CATEGORY)
+    """build.py を走らせて .setting を stage に出す。
+
+    build.py が Titles / Generators に振り分けるので、こちらは
+    Edit/ 相当のディレクトリを渡すだけでよい。
+    """
+    dest = os.path.join(stage, "Edit")
     os.makedirs(dest, exist_ok=True)
     subprocess.run(
         [sys.executable, os.path.join(ROOT, "build.py"), "--out", dest],
@@ -83,7 +79,10 @@ def grab_thumb(proj, template, motif, workdir):
         if tl:
             mp.DeleteTimelines([tl])
     tl = mp.CreateEmptyTimeline("THUMB")
-    item = tl.InsertFusionTitleIntoTimeline(template)
+    if template.split()[0] in GENERATORS:
+        item = tl.InsertFusionGeneratorIntoTimeline(template)
+    else:
+        item = tl.InsertFusionTitleIntoTimeline(template)
     if item is None:
         return None
     if motif is not None:
@@ -150,22 +149,24 @@ def main():
 
     stage = tempfile.mkdtemp(prefix="drfx-")
     try:
-        dest = build_settings(stage)
-        names = [os.path.splitext(os.path.basename(p))[0]
-                 for p in sorted(glob.glob(os.path.join(dest, "*.setting")))]
-        print(f"{len(names)} 本のテンプレート: {', '.join(names)}")
+        edit = build_settings(stage)
+        found = sorted(glob.glob(os.path.join(edit, "*", CATEGORY, "*.setting")))
+        items = [(os.path.splitext(os.path.basename(p))[0], os.path.dirname(p))
+                 for p in found]
+        print(f"{len(items)} 本のテンプレート: "
+              + ", ".join(n for n, _ in items))
 
         if not args.no_thumbs:
             app = connect()
             proj = app.GetProjectManager().GetCurrentProject()
             work = tempfile.mkdtemp(prefix="thumb-")
             try:
-                for name in names:
+                for name, folder in items:
                     for f in glob.glob(os.path.join(work, "*.png")):
                         os.remove(f)
                     png = grab_thumb(proj, name, THUMB_MOTIF.get(name), work)
                     if png:
-                        write_thumbs(png, dest, name)
+                        write_thumbs(png, folder, name)
                         print(f"  サムネイル: {name}")
                     else:
                         print(f"  サムネイル取得に失敗: {name}")

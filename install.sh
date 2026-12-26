@@ -43,7 +43,7 @@ else
 fi
 
 echo
-echo "== 3. タイトルテンプレート"
+echo "== 3. テンプレート（タイトルと重ねるエフェクト）"
 if [ "$CHECK" -eq 1 ]; then
   echo "  入れ先: $TEMPLATES"
   python3 build.py --out "$(mktemp -d)" | sed 's/^/  /'
@@ -64,8 +64,14 @@ cat <<'MSG'
 == 使い方
 
 タイトル
-  Resolve の Effects ライブラリ > Titles > Elegant Dance に 6 種類出ます。
+  Effects ライブラリ > Titles > Elegant Dance に 5 種類出ます。
   タイムラインに置いて、Inspector で文字・装飾のモチーフ・In/Out を変えます。
+
+重ねるエフェクト
+  Effects ライブラリ > Generators > Elegant Dance に 5 種類出ます。
+  赤い幕（10 Curtain Reveal）もここにあります。
+  映像やタイトルの上のトラックに置き、合成モードを Screen か Add に
+  してください。Amount / Size / Speed / Color を変えられます。
 
 赤い幕
   media/curtain_open_1080.mov をメディアプールに読み込み、タイトルやロゴの

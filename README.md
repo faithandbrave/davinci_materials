@@ -1,6 +1,12 @@
 # davinci_materials
 
-DaVinci Resolve 用のタイトル素材。社交ダンスのイベント（夫婦のダンス発表、教室のダンスパーティ）向けに、MotionVFX の mWedding のようなエレガントなタイトルアニメーションを Fusion Title テンプレートとして用意する。
+DaVinci Resolve 用の映像素材。社交ダンスのイベント（夫婦のダンス発表、教室のダンスパーティ）やウェディング向けに、エレガントな素材を 3 種類そろえる。
+
+| 種類 | 置き場所 | 中身 |
+|---|---|---|
+| タイトル | Effects > Titles > Elegant Dance | 2 行のタイトル 5 種 |
+| 重ねるエフェクト | Effects > Generators > Elegant Dance | 映像の上に重ねる 5 種 |
+| 赤い幕のクリップ | メディアプールに読み込む | 布シミュレーションで作ったアルファ付き ProRes |
 
 テンプレートは Python から `.setting` を生成する。手で Fusion のノードを組むのではなく、寸法もイージングもコードに書いてあるので、バリエーションを増やすのも全体の調整も差分で追える。
 
@@ -41,9 +47,10 @@ Snell Roundhand は macOS に標準で入っている。Playfair Display は Goo
 
 ```
 ~/Library/Application Support/Blackmagic Design/DaVinci Resolve/Fusion/Templates/Edit/Titles/Elegant Dance/
+~/Library/Application Support/Blackmagic Design/DaVinci Resolve/Fusion/Templates/Edit/Generators/Elegant Dance/
 ```
 
-Resolve はテンプレートの追加をホットリロードするので、置けば Effects ライブラリの **Titles > Elegant Dance** にすぐ出る。ただしフォントを新しく入れた場合は、一覧が更新されないので Resolve を再起動すること。
+Resolve はテンプレートの追加をホットリロードするので、置けば Effects ライブラリの **Titles > Elegant Dance** と **Generators > Elegant Dance** にすぐ出る。ただしフォントを新しく入れた場合は、一覧が更新されないので Resolve を再起動すること。
 
 赤い幕のクリップ（`media/curtain_open_1080.mov`）はテンプレートではないので、メディアプールに読み込んで、ロゴやタイトルの上のトラックに置く。**クリップ属性の Alpha Mode を Straight にすること。** Blender はアルファをストレートで書くので、ここを間違えると動く縁すべてに暗い縁取りが出る。
 
@@ -56,9 +63,26 @@ Resolve はテンプレートの追加をホットリロードするので、置
 | 03 Vine Divider | 画面中央・大 | 2 行の間に罫線と花が左右へ開く |
 | 04 Vine Divider Corner | 画面右下・小 | 罫線と小枝（左右反転） |
 | 05 Wreath | 画面中央・大 | 冠の中に 2 行を収める |
-| 10 Curtain Reveal | 画面全体 | 映画館の赤い幕が開く。金のきらきら付き |
 
 既定の文字は上段が筆記体（Snell Roundhand）で `Shall We Dance?`、下段がメインタイトル（Playfair Display）で `The Dance Party`。
+
+## 重ねるエフェクト
+
+映像やタイトルの上に重ねて使う。いずれも背景は透明なので、上のトラックに置いて合成モードを **Screen** か **Add** にする。
+
+| 名前 | 内容 |
+|---|---|
+| 10 Curtain Reveal | 映画館の赤い幕が開く。文字も出せるが主は幕のほう |
+| 20 Gold Sparkle | 金のきらきら。4 条の光を持つ星が、それぞれの周期で瞬く |
+| 21 White Bubbles | 白いシャボン玉。下から上へゆっくり上がる。膜の環と照り返し付き |
+| 22 Gold Bokeh | 玉ボケ。ピントの外れた光が流れて明滅する |
+| 23 Falling Petals | 舞い落ちる花びら。横に揺れながら回って降りてくる |
+
+20 番台はどれも **Amount / Size / Speed / Color** と In/Out を Inspector で変えられる。10 Curtain Reveal だけは幕専用の項目（幕の色、ひだの密度、飾り幕の有無、背景色と不透明度、文字の有無）を持つ。
+
+作りはパーティクルではなく、粒を 1 つずつシェイプとして置いて位置と明るさを式で動かしている。パーティクルは種を変えるたびに結果が変わり、尺を変えると破綻するが、式なら尺に追従し、何度レンダーしても同じ絵になる。乱数も決まった種から引いているので、やり直しても配置は変わらない。
+
+動きはクリップの尺で正規化してある（`comp.RenderEnd` を見る）ので、タイムライン上で尺を変えても速さの印象が変わらない。
 
 ## 装飾のモチーフ
 
@@ -152,7 +176,8 @@ TOut = clamp((comp.RenderEnd - time)    / (OutPct/100 * DUR))
 |---|---|
 | `fusionfmt.py` | Fusion 独自のテーブル形式シリアライザ |
 | `engine.py` | タイミングエンジン（Ctrl ツール）と GroupOperator ビルダー |
-| `parts.py` | 2 行テキスト、モチーフ、罫線、冠、赤い幕、きらきら、合成 |
+| `parts.py` | 2 行テキスト、モチーフ、罫線、冠、赤い幕、合成 |
+| `overlays.py` | 重ねるエフェクト（きらきら、シャボン玉、玉ボケ、花びら） |
 | `build.py` | 各テンプレートの定義と書き出し |
 | `blender/curtain.py` | 赤い幕の布シミュレーションとレンダー |
 | `tools/preview_motifs.py` | モチーフの形だけを PNG に描いて確かめる |

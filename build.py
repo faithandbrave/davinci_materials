@@ -27,6 +27,14 @@ from engine import (
     uc_slider,
     uc_slider_clamped,
 )
+from overlays import (
+    add_bokeh,
+    add_bubbles,
+    add_petals,
+    add_sparkle_field,
+    finish_overlay,
+    overlay_controls,
+)
 from parts import (
     SOFT_GOLD,
     WARM_WHITE,
@@ -50,11 +58,13 @@ from parts import (
     stack,
 )
 
-DEFAULT_OUT = (
+DEFAULT_ROOT = (
     Path.home()
     / "Library/Application Support/Blackmagic Design/DaVinci Resolve"
-    / "Fusion/Templates/Edit/Titles/Elegant Dance"
+    / "Fusion/Templates/Edit"
 )
+#: Effects ライブラリでのカテゴリ名
+CATEGORY = "Elegant Dance"
 
 
 def _headers(*pairs):
@@ -335,13 +345,14 @@ def wreath_large():
 
 
 def curtain_reveal():
-    """映画館の赤い幕が左右に開き、金のきらきらと 2 行のタイトルが出る。
+    """映画館の赤い幕が左右に開く。文字も出せるが、主は幕のほう。
 
-    タイトルは Show Title のチェックで消せる。背景は色と不透明度を指定でき、
+    映像やロゴの上に重ねて使うものなので、Titles ではなく Generators に置く。
+    文字は Show Title のチェックで消せる。背景は色と不透明度を指定でき、
     不透明度 0 にすれば下のクリップがそのまま見えるので、エンディングで
     映像の上から幕を閉じる使い方もできる。
     """
-    t = Template("CurtainReveal")
+    t = Template("CurtainReveal", category="Generators")
     extra_c = Ordered(
         {
             "ShowTitle": uc_check("Show Title", 1),
@@ -425,7 +436,57 @@ def curtain_reveal():
     t.expose("Ctrl", "OrnGreen", group=32, default=SOFT_GOLD[1])
     t.expose("Ctrl", "OrnBlue", group=32, default=SOFT_GOLD[2])
     expose_layout_and_anim(t)
-    return "10 Curtain Reveal", t.render()
+    return "10 Curtain Reveal", t.render(), "Generators"
+
+
+
+# ------------------------------------------------- 20番台: 重ねるエフェクト
+
+
+def _overlay_ctrl(t, **kw):
+    """重ねもの用の Ctrl。装飾まわりの代わりに Amount/Size/Speed を持つ。"""
+    c, i = overlay_controls(**kw)
+    h_c, h_i = _headers(("HdrOrn", "Overlay", 6), ("HdrAnim", "Animation", 4))
+    c.update(h_c)
+    i.update(h_i)
+    t.add("Ctrl", ctrl_tool(c, i, pos=(-2600, -200)))
+    return "Ctrl"
+
+
+def gold_sparkle():
+    """金のきらきら。式で瞬かせるので、尺を変えても同じ速さに見える。"""
+    t = Template("ElegantGoldSparkle", category="Generators")
+    _overlay_ctrl(t, color=(1.0, 0.88, 0.55))
+    src = add_sparkle_field(t)
+    finish_overlay(t, src, "Ctrl.E0*Ctrl.Amount", label="Sparkle")
+    return "20 Gold Sparkle", t.render(), "Generators"
+
+
+def white_bubbles():
+    """白いシャボン玉。下から上へゆっくり上がる。"""
+    t = Template("ElegantBubbles", category="Generators")
+    _overlay_ctrl(t, amount=0.9, size=1.0, speed=1.0, color=(1.0, 1.0, 1.0))
+    src = add_bubbles(t)
+    finish_overlay(t, src, "Ctrl.E0*Ctrl.Amount", label="Bubbles")
+    return "21 White Bubbles", t.render(), "Generators"
+
+
+def gold_bokeh():
+    """玉ボケ。ピントの外れた光が流れる。"""
+    t = Template("ElegantBokeh", category="Generators")
+    _overlay_ctrl(t, amount=0.85, size=1.0, speed=1.0)
+    src = add_bokeh(t)
+    finish_overlay(t, src, "Ctrl.E0*Ctrl.Amount", label="Bokeh")
+    return "22 Gold Bokeh", t.render(), "Generators"
+
+
+def falling_petals():
+    """舞い落ちる花びら。横に揺れながら降りてくる。"""
+    t = Template("ElegantPetals", category="Generators")
+    _overlay_ctrl(t, amount=0.95, size=1.0, speed=1.0, color=(1.0, 0.86, 0.90))
+    src = add_petals(t)
+    finish_overlay(t, src, "Ctrl.E0*Ctrl.Amount", label="Petals")
+    return "23 Falling Petals", t.render(), "Generators"
 
 
 BUILDERS = [
@@ -435,20 +496,31 @@ BUILDERS = [
     vine_divider_corner,
     wreath_large,
     curtain_reveal,
+    gold_sparkle,
+    white_bubbles,
+    gold_bokeh,
+    falling_petals,
 ]
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    ap.add_argument("--out", type=Path, default=None,
+                    help="Edit/ 相当のディレクトリ。省略すると Resolve の置き場所")
     args = ap.parse_args()
-    args.out.mkdir(parents=True, exist_ok=True)
+    root = args.out or DEFAULT_ROOT
 
     for build in BUILDERS:
-        name, text = build()
-        path = args.out / f"{name}.setting"
-        path.write_text(text, encoding="utf-8")
-        print(f"wrote {path.name}")
+        result = build()
+        if len(result) == 3:
+            name, text, kind = result
+        else:
+            name, text = result
+            kind = "Titles"
+        dest = root / kind / CATEGORY
+        dest.mkdir(parents=True, exist_ok=True)
+        (dest / f"{name}.setting").write_text(text, encoding="utf-8")
+        print(f"wrote {kind}/{CATEGORY}/{name}.setting")
 
 
 if __name__ == "__main__":

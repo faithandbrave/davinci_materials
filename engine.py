@@ -206,9 +206,15 @@ def ctrl_tool(extra_controls=None, extra_inputs=None, pos=(-330, -110)):
 
 
 class Template:
-    """1 つの Fusion Title テンプレート（GroupOperator）を組み立てる。"""
+    """1 つの Fusion テンプレート（GroupOperator）を組み立てる。
 
-    def __init__(self, group_id: str, output_op: str = None):
+    category は Resolve の Effects ライブラリでの置き場所。
+    "Titles" はタイムラインに置くタイトル、"Generators" は映像の上に
+    重ねる素材。どちらも中身は同じ GroupOperator で、置き場所が違うだけ。
+    """
+
+    def __init__(self, group_id: str, output_op: str = None, category: str = "Titles"):
+        self.category = category
         self.group_id = group_id
         self.tools: Ordered = Ordered()
         self.inputs: Ordered = Ordered()

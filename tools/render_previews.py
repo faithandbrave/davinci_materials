@@ -36,7 +36,15 @@ JOBS = [
     ("05 Wreath", 0, "05_wreath_laurel"),
     ("05 Wreath", 2, "05_wreath_sakura"),
     ("10 Curtain Reveal", None, "10_curtain_fusion"),
+    ("20 Gold Sparkle", None, "20_gold_sparkle"),
+    ("21 White Bubbles", None, "21_white_bubbles"),
+    ("22 Gold Bokeh", None, "22_gold_bokeh"),
+    ("23 Falling Petals", None, "23_falling_petals"),
 ]
+
+#: Generators は InsertFusionGeneratorIntoTimeline で入れる。
+#: Titles と API が違うので、名前の頭で振り分ける。
+GENERATORS = {"10", "20", "21", "22", "23"}
 
 
 def connect():
@@ -69,7 +77,10 @@ def render_one(proj, template, motif, name, outdir, timeout=900):
     tl = mp.CreateEmptyTimeline(f"PV {name}")
     if tl is None:
         return f"{name}: タイムラインを作れない"
-    item = tl.InsertFusionTitleIntoTimeline(template)
+    if template.split()[0] in GENERATORS:
+        item = tl.InsertFusionGeneratorIntoTimeline(template)
+    else:
+        item = tl.InsertFusionTitleIntoTimeline(template)
     if item is None:
         return f"{name}: テンプレート {template} が見つからない"
 
