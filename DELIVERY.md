@@ -69,6 +69,12 @@ macOS と Windows で別のパッケージを用意してある。Fusion は無�
 
 Windows の実機でも確認していない。
 
+## 紹介用のショーケース動画
+
+`preview/showcase.mp4`（6 MB、123 秒）。41 本を 3 秒ずつ、カテゴリ順に並べて左下に名前を焼いたもの。人に見せるとき、店頭に出すときに使う。
+
+実写は使っていない。パーティの映像には参加者が写っているので、宣伝に使うかどうかは別の判断が要る。
+
 ## 作り直すとき
 
 ```sh
@@ -76,6 +82,7 @@ Windows の実機でも確認していない。
 python3 tools/make_drfx.py        # 配布用の .drfx を作る
 python3 tools/render_previews.py  # 確認用の動画を書き出す
 python3 tools/make_contact_sheet.py  # 一覧シートを作る
+python3 tools/make_showcase.py       # 紹介用のショーケース動画を作る
 ```
 
 赤い幕を焼き直すときは `README.md` の「赤い幕」を見ること。
