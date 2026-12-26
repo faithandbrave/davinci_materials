@@ -55,6 +55,7 @@ def parse_args(argv):
     p.add_argument("--sheen-gb", type=float, default=None, help="sheen tint の緑と青")
     p.add_argument("--no-valance", action="store_true")
     p.add_argument("--no-trim", action="store_true", help="金の装飾を省く")
+    p.add_argument("--tassels", action="store_true", help="波形の谷に房を下げる")
     p.add_argument("--save-blend", default="")
     return p.parse_args(argv)
 
@@ -117,12 +118,19 @@ PIN_OPEN_SCALE = {0: 1.0, 1: 0.92, 2: 0.78}
 
 # 上部の飾り幕
 VAL_H = 1.30  # 丈
-VAL_DEPTH = 0.16  # 裾の波の深さ。裾飾りと二重になるので浅く
+VAL_DEPTH = 0.34  # 裾の波の深さ
 VAL_SCALLOPS = 7  # 波の数
 VAL_PLEATS = 14  # ひだの数。スカラップの 2 倍にして、山と谷にひだを登録させる
 VAL_PLEAT_AMP = 0.115
-VAL_Y = -0.46  # 幕より手前に出す（カメラは -Y 側）
+#: 飾り幕を手前へ出す量。幕のひだは最大 0.85m ほど手前へ張り出すので、
+#: 0.46 では幕の折りが飾り幕の前に出て、房や縁取りを隠してしまう。
+VAL_Y = -1.15
+#: 手前へ出すと、その分だけ画面上で大きく写る。カメラ軸へ向かって
+#: 縮めて、見かけの大きさを元に戻す。
+#: 係数 = (カメラ距離 - 手前へ出した量) / カメラ距離
 VAL_MARGIN = 0.40  # 左右に広げる量
+#: カメラのレンズ。飾り幕の補正計算でも使う
+CAM_LENS = 35.0
 
 #: 開き方。(フレーム, シェイプキーの値, ハンドル)。
 #: 正規化した進行で書くと、頭と尻の死んだ時間が見えなくなるのでフレームで書く。
@@ -400,99 +408,128 @@ def make_gold() -> bpy.types.Material:
     return mat
 
 
+def val_shrink(x: float, z: float):
+    """飾り幕を手前へ出したぶん、見かけの大きさが変わらないよう縮める。"""
+    cam_z = TOP_Z - PANEL_H * 0.52
+    dist = (PANEL_W - OVERLAP) / (18.0 / CAM_LENS)
+    k = (dist + VAL_Y) / dist
+    return x * k, cam_z + (z - cam_z) * k
+
+
 def valance_hem(u: float, half: float, base: float):
     """飾り幕の裾の 1 点。make_valance と同じ式を使う。"""
     x = -half + 2 * half * u
     frac = (u * VAL_SCALLOPS) % 1.0
     z = base - VAL_DEPTH * math.sin(math.pi * frac) ** 0.72
     y = VAL_Y + VAL_PLEAT_AMP * math.sin(2 * math.pi * VAL_PLEATS * u)
-    return x, y, z
+    sx, sz = val_shrink(x, z)
+    return sx, y, sz
 
 
-#: 裾飾りの山の数と深さ。参考にした劇場幕は、房の房毛ではなく
-#: 山型のタブが等間隔に並び、その頂点に小さな房が下がっている。
-DAG_COUNT = 21
-DAG_DEPTH = 0.26
-DAG_BRAID = 0.012
+#: 裾の金モールの太さと、房を下げる位置の数。
+BRAID_R = 0.025
+BRAID_SEGMENTS = 420
 
 
-def make_dags(valance, args):
-    """飾り幕の裾に並ぶ山型のタブ。
+def make_braid(valance, args):
+    """飾り幕の裾に沿って通す、金の撚り紐（モール）。
 
-    糸を垂らしたブリオンフリンジは、近くで見ると毛羽立って見えて
-    中央の映像から視線を奪う。実際の劇場幕は、縁取りした三角のタブが
-    等間隔に並ぶ形（ダグドエッジ）で、輪郭がはっきりしている。
+    三角のタブに金の玉を乗せる作りも試したが、平らな面と球が並ぶだけで
+    布にも飾りにも見えなかった。裾の曲線に沿って 1 本の紐を通すほうが、
+    形が素直で、縁取りとして読める。
+
+    紐は断面を 6 角形にした管として作る。帯（板）にすると見る角度で
+    消えたり、継ぎ目で割れたりする。
     """
     half = PANEL_W - OVERLAP + VAL_MARGIN
     base = TOP_Z + 0.32 - VAL_H
+    n = BRAID_SEGMENTS
 
-    cloth_v, cloth_f = [], []
-    apexes = []
+    centers = [valance_hem(i / n, half, base) for i in range(n + 1)]
+    verts, faces = [], []
+    sides = 6
+    for i, (x, y, z) in enumerate(centers):
+        # 裾に沿う方向
+        a = centers[max(0, i - 1)]
+        b = centers[min(n, i + 1)]
+        tx, tz = b[0] - a[0], b[2] - a[2]
+        tl = math.hypot(tx, tz) or 1.0
+        tx, tz = tx / tl, tz / tl
+        for k in range(sides):
+            ang = 2 * math.pi * k / sides
+            # 断面は接線に直交する面内。Y は奥行き方向
+            nx, nz = -tz * math.cos(ang), tx * math.cos(ang)
+            verts.append((x + BRAID_R * nx,
+                          y - 0.008 + BRAID_R * math.sin(ang),
+                          z + BRAID_R * nz))
+    for i in range(n):
+        for k in range(sides):
+            a0 = i * sides + k
+            a1 = i * sides + (k + 1) % sides
+            faces.append((a0, a1, a1 + sides, a0 + sides))
 
-    for i in range(DAG_COUNT):
-        u0 = i / DAG_COUNT
-        u1 = (i + 1) / DAG_COUNT
-        um = (u0 + u1) / 2
-        x0, y0, z0 = valance_hem(u0, half, base)
-        x1, y1, z1 = valance_hem(u1, half, base)
-        xm, ym, zm = valance_hem(um, half, base)
-        ax, ay, az = xm, ym - 0.012, zm - DAG_DEPTH
-        apexes.append((ax, ay, az))
+    mesh = bpy.data.meshes.new("Braid")
+    mesh.from_pydata(verts, [], faces)
+    mesh.validate()
+    mesh.update()
+    for poly in mesh.polygons:
+        poly.use_smooth = True
+    obj = bpy.data.objects.new("Braid", mesh)
+    bpy.context.collection.objects.link(obj)
+    mod = obj.modifiers.new("Follow", "SURFACE_DEFORM")
+    mod.target = valance
+    try:
+        with bpy.context.temp_override(object=obj, active_object=obj,
+                                       selected_objects=[obj]):
+            bpy.ops.object.surfacedeform_bind(modifier="Follow")
+    except Exception as exc:
+        print(f"[curtain] braid bind 失敗: {exc}")
 
-        n = len(cloth_v)
-        cloth_v += [(x0, y0, z0), (x1, y1, z1), (ax, ay, az)]
-        cloth_f.append((n, n + 1, n + 2))
-
-    objs = []
-    for name, verts, faces in (("Dags", cloth_v, cloth_f),):
-        mesh = bpy.data.meshes.new(name)
-        mesh.from_pydata(verts, [], faces)
-        mesh.validate()
-        mesh.update()
-        obj = bpy.data.objects.new(name, mesh)
-        bpy.context.collection.objects.link(obj)
-        mod = obj.modifiers.new("Follow", "SURFACE_DEFORM")
-        mod.target = valance
-        try:
-            with bpy.context.temp_override(object=obj, active_object=obj,
-                                           selected_objects=[obj]):
-                bpy.ops.object.surfacedeform_bind(modifier="Follow")
-        except Exception as exc:
-            print(f"[curtain] {name} bind 失敗: {exc}")
-        objs.append(obj)
-    return objs[0], apexes
+    # 房を下げる位置は、波形の谷だけ
+    drops = []
+    for k in range(1, VAL_SCALLOPS):
+        u = k / VAL_SCALLOPS
+        drops.append(valance_hem(u, half, base))
+    return obj, drops
 
 
-def make_tassels(valance, args, points=None, length=0.16, head_r=0.019):
-    """タブの頂点ごとに下がる小さな房。
+def make_tassels(valance, args, points=None, length=0.27, head_r=0.032):
+    """波形の谷に下がる房。
 
-    大きく明るいと中央の映像より目立つので、形が分かる最小限に留める。
+    球を置くと玉に見えてしまう。上が細く下が太い釣鐘形の頭に、
+    下へ流れるスカートを付けると房として読める。
     """
     rnd = random.Random(99)
     verts, faces = [], []
     for (x, y, z) in points or []:
-        head_h = head_r * 1.7
+        head_h = head_r * 2.4
         n0 = len(verts)
-        for rr, dz in ((0.55, 0.0), (1.0, -head_h * 0.45), (0.42, -head_h)):
-            for k in range(8):
-                a = 2 * math.pi * k / 8
+        # 釣鐘形の頭。上から下へ 4 段、だんだん太くしてから締める
+        rings = ((0.30, 0.0), (0.72, -head_h * 0.30),
+                 (1.00, -head_h * 0.66), (0.80, -head_h))
+        for rr, dz in rings:
+            for k in range(10):
+                a = 2 * math.pi * k / 10
                 verts.append((x + head_r * rr * math.cos(a),
                               y + head_r * rr * math.sin(a), z + dz))
-        for r in range(2):
-            for k in range(8):
-                a0 = n0 + r * 8 + k
-                a1 = n0 + r * 8 + (k + 1) % 8
-                faces.append((a0, a1, a1 + 8, a0 + 8))
+        for r in range(len(rings) - 1):
+            for k in range(10):
+                a0 = n0 + r * 10 + k
+                a1 = n0 + r * 10 + (k + 1) % 10
+                faces.append((a0, a1, a1 + 10, a0 + 10))
+        # 下へ流れるスカート。先をすぼめる
         skirt_top = z - head_h
-        for j in range(14):
-            a = 2 * math.pi * j / 14
-            rr = head_r * 0.8
+        for j in range(16):
+            a = 2 * math.pi * j / 16
+            rr = head_r * 0.78
             sx, sy = x + rr * math.cos(a), y + rr * math.sin(a)
-            drop = length * rnd.uniform(0.85, 1.0)
+            drop = length * rnd.uniform(0.86, 1.0)
             m = len(verts)
             verts.append((sx, sy, skirt_top))
-            verts.append((sx, sy, skirt_top - drop * 0.55))
-            verts.append((sx, sy, skirt_top - drop))
+            verts.append((x + rr * 1.05 * math.cos(a), y + rr * 1.05 * math.sin(a),
+                          skirt_top - drop * 0.5))
+            verts.append((x + rr * 0.45 * math.cos(a), y + rr * 0.45 * math.sin(a),
+                          skirt_top - drop))
             faces.append((m, m + 1, m + 2, m))
 
     mesh = bpy.data.meshes.new("Tassels")
@@ -539,7 +576,8 @@ def make_valance(args) -> bpy.types.Object:
             y = VAL_Y + VAL_PLEAT_AMP * math.sin(2 * math.pi * VAL_PLEATS * u) * (
                 0.3 + 0.7 * v
             )
-            verts.append((x, y, z))
+            sx, sz = val_shrink(x, z)
+            verts.append((sx, y, sz))
     for iz in range(nz):
         for ix in range(nx):
             a = iz * (nx + 1) + ix
@@ -785,7 +823,7 @@ def setup_scene(args):
     # 55mm だとほぼ平行投影で、幕が切り抜きに見える。35mm まで寄せると
     # 飾り幕とひだの山谷に奥行きが出る。カメラは水平・正面のままなので
     # 垂直線は倒れない。
-    cam_data.lens = 35
+    cam_data.lens = CAM_LENS
     cam = bpy.data.objects.new("Camera", cam_data)
     # 幕の全幅 (PANEL_W*2 - OVERLAP*2) が 16:9 の横幅に収まる距離に引く
     half_w = PANEL_W - OVERLAP
@@ -842,9 +880,13 @@ def main():
         valance.data.materials.append(val_mat)
         if not args.no_trim:
             gold = make_gold()
-            dags, apexes = make_dags(valance, args)
-            dags.data.materials.append(val_mat)
-            make_tassels(valance, args, apexes).data.materials.append(gold)
+            braid, drops = make_braid(valance, args)
+            braid.data.materials.append(gold)
+            # 房は既定で付けない。この寸法では粒にしか見えず、
+            # 「金の玉を置いた」ようにしか読めない。縁取りだけのほうが
+            # 布の飾りとして素直に見える。
+            if args.tassels:
+                make_tassels(valance, args, drops).data.materials.append(gold)
 
     out = os.path.abspath(args.out)
     os.makedirs(out, exist_ok=True)
