@@ -191,6 +191,9 @@ EXPR_RE = re.compile(r'^\t+Expression = "(.*)"\s*$')
 BAD_EXPR = (
     ("--", "二重の負号"),
     ("(+", "単項プラス"),
+    # 剰余演算子も受け付けない。47 Logo Beat の拍がこれで効かなかった。
+    # Lua の math は使えるので x/n-math.floor(x/n) と書く。
+    ("%", "剰余演算子"),
 )
 
 
