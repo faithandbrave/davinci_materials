@@ -34,7 +34,7 @@ from parts import (
 
 SAMPLE_CREDITS = (
     "Produced by\nAkira Takahashi\n\n"
-    "Dancers\nAkira & Reina\nKenji & Mika\nTaro & Hanako\n\n"
+    "Dancers\nAkira & Seiko\nKenji & Mika\nTaro & Hanako\n\n"
     "Music\nThe Dance Party Orchestra\n\n"
     "Venue\nGrand Hall Tokyo"
 )

@@ -27,6 +27,7 @@ from engine import (
     uc_slider,
     uc_slider_clamped,
 )
+import transitions
 from credits import (
     add_badge,
     add_chapter_text,
@@ -745,7 +746,7 @@ def name_couple():
     # 区切りは文字で置かない。Playfair Display に ◆ がなく豆腐になる。
     # フォントを替えてもユーザーが差し替えたときに同じ問題が出るので、
     # 図形で描く。
-    nm, sb = add_lt_text(t, name="Akira            Reina", sub="Waltz")
+    nm, sb = add_lt_text(t, name="Akira            Seiko", sub="Waltz")
     rule = add_lt_rule(t)
     div = add_couple_divider(t)
     finish_lt(t, [(nm, None), (sb, None),
@@ -1034,6 +1035,7 @@ BUILDERS = [
     dance_badge,
     photo_slide,
     gradient_background,
+    *transitions.BUILDERS,
 ]
 
 

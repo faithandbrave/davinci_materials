@@ -29,7 +29,7 @@ from parts import (
 )
 
 #: 既定のサンプル文字列。社交ダンスの発表を想定した並び。
-SAMPLE_NAME = "Akira & Reina"
+SAMPLE_NAME = "Akira & Seiko"
 SAMPLE_SUB = "Waltz"
 
 

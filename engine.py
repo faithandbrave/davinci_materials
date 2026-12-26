@@ -216,15 +216,21 @@ class Template:
 
     category は Resolve の Effects ライブラリでの置き場所。
     "Titles" はタイムラインに置くタイトル、"Generators" は映像の上に
-    重ねる素材。どちらも中身は同じ GroupOperator で、置き場所が違うだけ。
+    重ねる素材、"Transitions" はクリップの継ぎ目に置くもの。
+
+    トランジションだけは入口が 2 つ要る。下のクリップを MainInput1、
+    上のクリップを MainInput2 として公開すると、Resolve がその 2 本を
+    つないでくれる。main_inputs に (ツール名, 入力名) を 2 つ渡す。
     """
 
-    def __init__(self, group_id: str, output_op: str = None, category: str = "Titles"):
+    def __init__(self, group_id: str, output_op: str = None,
+                 category: str = "Titles", main_inputs=None):
         self.category = category
         self.group_id = group_id
         self.tools: Ordered = Ordered()
         self.inputs: Ordered = Ordered()
         self.output_op = output_op
+        self.main_inputs = main_inputs
         self._n = 0
 
     # -- ツール ---------------------------------------------------------
@@ -259,12 +265,27 @@ class Template:
         self.expose(ctrl_op, key, label)
 
     # -- 書き出し -------------------------------------------------------
+    def _all_inputs(self):
+        """MainInput を先頭に置いた入力の並び。
+
+        トランジションは MainInput1 / MainInput2 が先に来ていないと、
+        Resolve が下と上のクリップをつなげられない。
+        """
+        if not self.main_inputs:
+            return self.inputs
+        out = Ordered()
+        for i, (op, src) in enumerate(self.main_inputs, start=1):
+            out[f"MainInput{i}"] = Node("InstanceInput",
+                                        {"SourceOp": op, "Source": src})
+        out.update(self.inputs)
+        return out
+
     def render(self) -> str:
         group = Node(
             "GroupOperator",
             {
                 "CtrlWZoom": False,
-                "Inputs": self.inputs,
+                "Inputs": self._all_inputs(),
                 "Outputs": {
                     "MainOutput1": Node(
                         "InstanceOutput",
