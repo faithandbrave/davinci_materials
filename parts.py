@@ -103,14 +103,17 @@ def _rot(x, y, a):
     return x * c - y * s, x * s + y * c
 
 
-def leaf_points(length, width, angle_deg=0.0, origin=(0.0, 0.0), bow=0.36):
+def leaf_points(length, width, angle_deg=0.0, origin=(0.0, 0.0), bow=0.36,
+                curve=0.0):
     """先の尖った葉（レンズ形）の閉じたポリラインを作る。
 
     原点が葉の付け根、+X 方向が葉先。angle_deg だけ回し、origin へ移す。
+    curve を入れると葉が片側へ反り、左右対称のレンズより自然に見える。
     """
     a = math.radians(angle_deg)
     hw = width / 2.0
     bx = bow * length
+    cy = curve * width
     ox, oy = origin
 
     def pt(x, y, lx, ly, rx, ry):
@@ -127,8 +130,8 @@ def leaf_points(length, width, angle_deg=0.0, origin=(0.0, 0.0), bow=0.36):
         }
 
     return [
-        pt(0.0, 0.0, bx, -hw, bx, hw),
-        pt(length, 0.0, -bx, hw, -bx, -hw),
+        pt(0.0, 0.0, bx, -hw + cy, bx, hw + cy),
+        pt(length, 0.0, -bx, hw + cy, -bx, -hw + cy),
     ]
 
 
@@ -373,6 +376,41 @@ def _staged_opacity(ctrl, stage, delay):
 # -------------------------------------------------------- モチーフ（花）
 
 
+def petal_points(length, width, angle_deg=0.0, origin=(0.0, 0.0), notch=0.0):
+    """花弁 1 枚。付け根が原点、+X 方向が先端。
+
+    notch を上げると先端に桜のような切れ込みが入る。レンズ形と違って
+    先端が丸いので、小さく描いても花びらだと分かる。
+    """
+    a = math.radians(angle_deg)
+    L, W = length, width / 2.0
+    ox, oy = origin
+    tip = L * (1.0 - notch * 0.9)
+
+    raw = [
+        ((0.0, 0.0), (0.30 * L, -0.52 * W), (0.30 * L, 0.52 * W)),
+        ((0.78 * L, 0.52 * W), (-0.26 * L, 0.10 * W), (0.13 * L, -0.03 * W)),
+        ((0.99 * L, 0.20 * W), (-0.05 * L, 0.14 * W), (-0.03 * L, -0.09 * W)),
+        ((tip, 0.0), (0.03 * L, 0.07 * W), (0.03 * L, -0.07 * W)),
+        ((0.99 * L, -0.20 * W), (-0.03 * L, 0.09 * W), (-0.05 * L, -0.14 * W)),
+        ((0.78 * L, -0.52 * W), (0.13 * L, 0.03 * W), (-0.26 * L, -0.10 * W)),
+    ]
+    out = []
+    for (x, y), (lx, ly), (rx, ry) in raw:
+        px, py = _rot(x, y, a)
+        lxr, lyr = _rot(lx, ly, a)
+        rxr, ryr = _rot(rx, ry, a)
+        out.append(
+            {"X": px + ox, "Y": py + oy, "LX": lxr, "LY": lyr, "RX": rxr, "RY": ryr}
+        )
+    return out
+
+
+def jitter(seed: int):
+    """モチーフを 1 輪ずつ散らすための、決まった値を返す乱数。"""
+    return random.Random(0x9E3779B9 ^ (seed * 2654435761))
+
+
 def ellipse_points(rx, ry, origin=(0.0, 0.0), segments=20):
     """閉じた楕円を直線セグメントで近似する。"""
     ox, oy = origin
@@ -390,6 +428,15 @@ def translate_points(pts, dx, dy):
     return [{**p, "X": p["X"] + dx, "Y": p["Y"] + dy} for p in pts]
 
 
+def motif_laurel(s, a):
+    """月桂樹。茎の上下に 1 枚ずつ。左右で反りの向きを変える。"""
+    L, W = 0.0205 * s, 0.0064 * s
+    return [
+        (leaf_points(L, W, a + 37, bow=0.38, curve=0.22), True, None),
+        (leaf_points(L, W, a - 37, bow=0.38, curve=-0.22), True, None),
+    ]
+
+
 def spiral_points(turns, r0, r1, origin=(0.0, 0.0), segments=52, phase=0.0):
     """中心から外へ巻く渦。開いたポリラインで返す。"""
     ox, oy = origin
@@ -404,74 +451,50 @@ def spiral_points(turns, r0, r1, origin=(0.0, 0.0), segments=52, phase=0.0):
     return pts
 
 
-def motif_laurel(s, a):
-    """月桂樹。茎の上下に 1 枚ずつ、先の尖った葉。"""
-    L, W = 0.019 * s, 0.0058 * s
-    return [
-        (leaf_points(L, W, a + 38), True, None),
-        (leaf_points(L, W, a - 38), True, None),
-    ]
-
-
 def motif_tulip(s, a):
-    """チューリップ。3 枚の花弁のカップを茎から立てて、根元に葉を 1 枚。"""
-    up = a + 64
-    L, W = 0.022 * s, 0.0092 * s
+    """チューリップ。先の尖った花弁 3 枚で杯をつくり、根元に葉を 1 枚。
+
+    花弁を丸く広く取るとデイジーになってしまう。細く立てて、
+    外側の 2 枚をわずかに開くと、チューリップの杯に見える。
+    """
+    up = a + 68
+    L, W = 0.0250 * s, 0.0098 * s
     return [
-        (leaf_points(L * 0.88, W * 0.90, up - 27, bow=0.50), True, None),
-        (leaf_points(L * 0.88, W * 0.90, up + 27, bow=0.50), True, None),
-        (leaf_points(L, W, up, bow=0.46), True, None),
-        (leaf_points(0.015 * s, 0.0048 * s, a - 46), True, None),
+        (leaf_points(L * 0.84, W * 0.92, up - 19, bow=0.56, curve=-0.16), True, None),
+        (leaf_points(L * 0.84, W * 0.92, up + 19, bow=0.56, curve=0.16), True, None),
+        (leaf_points(L, W, up, bow=0.54), True, None),
+        (leaf_points(0.017 * s, 0.0052 * s, a - 44, curve=-0.2), True, None),
     ]
 
 
 def motif_sakura(s, a):
-    """桜。5 枚の丸い花弁が中心のまわりに並ぶ。
-
-    花弁をレンズ形で放射させると、根元のあいだに楔形の隙間が残る。
-    中心から少しずらした円を 5 つ重ねると、隙間なく花びらの輪郭が出る。
-    """
-    r, d = 0.0070 * s, 0.0094 * s
-    out = []
-    for k in range(5):
-        th = math.radians(a + 90 + k * 72)
-        out.append(
-            (
-                ellipse_points(r, r, (d * math.cos(th), d * math.sin(th)), 18),
-                True,
-                None,
-            )
-        )
-    out.append((ellipse_points(d * 0.86, d * 0.86, segments=18), True, None))
+    """桜。先端に切れ込みのある花弁が 5 枚と、中心の芯。"""
+    L, W = 0.0150 * s, 0.0132 * s
+    out = [
+        (petal_points(L, W, a + 90 + k * 72, notch=0.22), True, None) for k in range(5)
+    ]
+    out.append((ellipse_points(0.0036 * s, 0.0036 * s, segments=16), True, None))
     return out
 
 
 def motif_rose(s, a):
-    """バラ。中心から巻く渦と、外側を囲う 3 本の弧を線で描く。
+    """バラ。丸い花弁を 2 段に重ね、塗らずに線で描く。
 
-    この大きさで花弁を塗りで重ねると、輪郭が溶けて歯車のような塊になる。
-    線で描くと渦がそのまま読めて、金の線画という全体の調子にも合う。
+    塗りで重ねると輪郭が溶けて、ただの丸い塊になる。金 1 色では花弁の
+    境目を塗り分けられないので、線にして重なりを見せる。渦を中心に置くと、
+    小さくしてもバラだと分かる。
     """
-    w = 0.0017 * s
-    out = [(spiral_points(1.45, 0.0010 * s, 0.0066 * s, phase=a), False, w)]
-    # 外側の花弁。半径も開始角もそろえないことで、同心円に見えないようにする
-    for radius, start, span, pull in (
-        (0.0104, 8, 150, 0.0018),
-        (0.0122, 142, 142, 0.0011),
-        (0.0096, 262, 134, 0.0022),
-    ):
-        mid = math.radians(a + start + span / 2)
-        pts = arc_points(radius * s, a + start, a + start + span, 16)
-        out.append(
-            (
-                translate_points(
-                    pts, -pull * s * math.cos(mid), -pull * s * math.sin(mid)
-                ),
-                False,
-                w,
-            )
-        )
-    out.append((leaf_points(0.014 * s, 0.0045 * s, a - 48), True, None))
+    w = 0.0009 * s
+    out = [
+        (petal_points(0.0118 * s, 0.0152 * s, a + 90 + k * 60), True, w)
+        for k in range(6)
+    ]
+    out += [
+        (petal_points(0.0072 * s, 0.0100 * s, a + 120 + k * 72), True, w)
+        for k in range(5)
+    ]
+    out.append((spiral_points(1.15, 0.0008 * s, 0.0034 * s, phase=a), False, w))
+    out.append((leaf_points(0.015 * s, 0.0048 * s, a - 46, curve=-0.2), True, None))
     return out
 
 
@@ -562,10 +585,14 @@ def add_sprig(
         tt = t_from + (t_to - t_from) * u
         px, py = stem.at(tt)
         base = stem.angle_at(tt)
-        scale = floret_scale * (1.0 - taper * u)
+        # 1 輪ずつ向きと大きさを散らす。きっちり揃っていると、
+        # 作りもののように見えてしまう。
+        rnd = jitter(i * 31 + 7)
+        scale = floret_scale * (1.0 - taper * u) * rnd.uniform(0.90, 1.10)
+        angle = base + rnd.uniform(-9.0, 9.0)
         delay = 0.10 + 0.72 * tt
         opacity = _staged_opacity(ctrl, stage, delay)
-        for j, (pts, closed, stroke) in enumerate(motif(scale, base)):
+        for j, (pts, closed, stroke) in enumerate(motif(scale, angle)):
             shape = f"{name}F{i}P{j}"
             sp = shape_polyline(
                 t, shape, translate_points(pts, px, py), closed=closed
@@ -839,17 +866,18 @@ def add_wreath(
             deg = 270 + sign * arc * u
             a = math.radians(deg)
             px, py = radius * math.cos(a), radius * math.sin(a)
-            scale = floret_scale * (1.0 - taper * u)
+            rnd = jitter(i * 17 + (0 if sign < 0 else 911))
+            scale = floret_scale * (1.0 - taper * u) * rnd.uniform(0.91, 1.09)
             opacity = _staged_opacity(ctrl, stage, 0.06 + 0.82 * u)
 
             if floret is None:
-                lean = deg + 90 * sign + sign * tilt
+                lean = deg + 90 * sign + sign * tilt + rnd.uniform(-6.0, 6.0)
                 parts = [
                     (leaf_points(leaf_len * scale, leaf_wid * scale, lean), True, None)
                 ]
             else:
                 base = deg + lean_offset if radial else deg + 90 * sign
-                parts = floret(scale, base + lean_offset * (0 if radial else 1))
+                parts = floret(scale, base + rnd.uniform(-8.0, 8.0))
 
             for j, (pts, closed, stroke) in enumerate(parts):
                 shape = f"{name}{side}{i}P{j}"
