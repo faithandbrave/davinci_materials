@@ -60,6 +60,7 @@ JOBS = [
     ("72 Cinematic Bars", None, "72_cine_bars"),
     ("80 Credit Roll", None, "80_credit_roll"),
     ("90 Chapter Divider", None, "90_chapter"),
+    ("75 Lyric Line", None, "75_lyric_line"),
     ("91 Dance Badge", None, "91_badge"),
 ]
 

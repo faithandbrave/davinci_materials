@@ -336,6 +336,8 @@ python3 tools/make_drfx.py        # dist/Elegant Dance.drfx を作る
 python3 tools/make_drfx.py --no-thumbs   # サムネイルを作らない（Resolve 不要）
 ```
 
+トランジション 3 種にはサムネイルが付かない。タイムラインへの入れ方が違う（`AddTransition`）ため、いまのサムネイル生成の仕組みでは撮れない。Resolve の既定の絵が出る。
+
 サムネイルは Resolve に代表フレームを 1 枚書き出させて `名前.wide.png`（52×52→52×29）と `名前.wide@2x.png`（104×58）に縮める。Resolve 同梱テンプレート 116 本がこの命名なので合わせてある。
 
 3D の幕（`media/curtain_open_1080.mov`）は Fusion テンプレートではないので `.drfx` には入らない。配布は「`.drfx`（29 本、サムネイルと仮ロゴ込みで 3.4 MB）＋ アルファ付き ProRes の幕クリップ」の 2 点になる。
