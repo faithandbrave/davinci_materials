@@ -38,6 +38,14 @@ from render_previews import JOBS, connect  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CATEGORY = "Elegant Dance"
 PACKAGE = "Elegant Dance"
+
+#: 書き出す書体の組。main が --fonts から設定する。
+#:
+#: --fonts win でサムネイルを撮ると、その書体が手元の Mac に無い場合は
+#: その行だけ写らない。Fusion は無いフォントを代替表示しないため。
+#: Windows の実機では正しく出るので、サムネイルの見栄えだけの問題。
+#: 気になるなら --no-thumbs で作って、Windows 機で撮り直す。
+FONT_SET = "mac"
 WIDE = (52, 29)
 WIDE2X = (104, 58)
 
@@ -66,7 +74,8 @@ def build_settings(stage: str):
     dest = os.path.join(stage, "Edit")
     os.makedirs(dest, exist_ok=True)
     subprocess.run(
-        [sys.executable, os.path.join(ROOT, "build.py"), "--out", dest],
+        [sys.executable, os.path.join(ROOT, "build.py"), "--out", dest,
+         "--fonts", FONT_SET],
         check=True, cwd=ROOT,
     )
     # ロゴのテンプレートは setting:/Images/... で仮ロゴを参照する。
@@ -185,8 +194,15 @@ def pack(stage: str, out_path: str):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-thumbs", action="store_true")
-    ap.add_argument("--out", default=os.path.join(ROOT, "dist", f"{PACKAGE}.drfx"))
+    ap.add_argument("--fonts", default="mac", choices=("mac", "win"),
+                    help="書体の組。win なら Windows 標準の書体で組む")
+    ap.add_argument("--out", default=None)
     args = ap.parse_args()
+    global FONT_SET
+    FONT_SET = args.fonts
+    if args.out is None:
+        suffix = "" if args.fonts == "mac" else " (Windows)"
+        args.out = os.path.join(ROOT, "dist", f"{PACKAGE}{suffix}.drfx")
 
     stage = tempfile.mkdtemp(prefix="drfx-")
     try:

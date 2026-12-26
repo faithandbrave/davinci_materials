@@ -501,6 +501,16 @@ python3 tools/render_previews.py --only 01 05 # 名前の頭で絞る
 
 冠は花を 20 輪ほど並べるので突出して重い。モチーフごとに 5 種類ぶんをコンプに入れてあり、選ばれていないものは Merge の Blend が 0 で描画ごと省かれるが、選ばれた 1 種の中身が多い。買う人の編集中の体感に関わるので、ガイドにレンダーキャッシュの案内を書いた。
 
+## Windows 版を作る
+
+```sh
+python3 tools/make_drfx.py --fonts win   # dist/Elegant Dance (Windows).drfx
+```
+
+Windows 標準の書体（Georgia / Segoe Script / 游明朝）で組んだものができる。Fusion は無いフォントを代替表示しないので、相手の環境に実在する名前で組んでおかないと文字が出ない。
+
+ひとつ注意。サムネイルは手元の Mac で撮るので、Mac に無い書体（Segoe Script）を使う行は写らない。Windows の実機では正しく出るため、サムネイルの見栄えだけの問題。気になるなら `--no-thumbs` で作って Windows 機で撮り直す。
+
 ## 配る前に .drfx を確かめる
 
 ```sh
