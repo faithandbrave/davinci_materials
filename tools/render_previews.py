@@ -238,6 +238,10 @@ def main():
 
     global ALPHA
     ALPHA = args.alpha
+    # Resolve は相対パスの出力先を解決できない。エラーを返さず、
+    # 「レンダーパスにアクセスできません」のダイアログを出して止まる。
+    # スクリプト側からはただ応答が無くなったように見える。
+    args.outdir = os.path.abspath(args.outdir)
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     outdir = args.outdir or os.path.join(root, "preview", "clips")
     os.makedirs(outdir, exist_ok=True)
