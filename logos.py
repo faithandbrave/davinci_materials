@@ -40,10 +40,12 @@ from engine import (
     I,
     Node,
     Ordered,
+    fuid,
     uc_check,
     uc_slider,
     uc_slider_clamped,
 )
+from fusionfmt import Raw
 from parts import (
     SOFT_GOLD,
     add_canvas,
@@ -54,6 +56,12 @@ from parts import (
 
 #: 同梱する仮ロゴ。.drfx では Images/ に入れて相対参照する。
 PLACEHOLDER = "setting:/Images/logo_placeholder.png"
+
+#: ネオンの既定色。70 年代ディスコの暖かいオレンジ。
+NEON_WARM = (1.0, 0.56, 0.18)
+#: 背後の円盤の色。紫からマゼンタへ。
+DISC_INNER = (0.34, 0.09, 0.42)
+DISC_OUTER = (0.09, 0.02, 0.14)
 
 
 def logo_clip(filename=PLACEHOLDER, fmt="PNGFormat"):
@@ -163,6 +171,53 @@ def add_logo_shadow(t, logo_xf, *, ctrl="Ctrl", pos=(-500, 300)):
         pos=(pos[0] + 220, pos[1]),
     )
     return "ShadowDark"
+
+
+def street_controls(*, size=0.6, neon=NEON_WARM, grain=1.0, push=1.0,
+                    disc=1.0, leak=1.0):
+    """ストリート系の設定。エレガント系とは出すものが違う。"""
+    nr, ng, nb = neon
+    controls = Ordered(
+        {
+            "LogoSize": uc_slider("Logo Size", size, 0.05, 2.0),
+            "OffsetX": uc_slider("Offset X", 0.0, -0.5, 0.5),
+            "OffsetY": uc_slider("Offset Y", 0.0, -0.5, 0.5),
+            "NeonRed": uc_slider_clamped("Neon Color", nr, 0, 1),
+            "NeonGreen": uc_slider_clamped("", ng, 0, 1),
+            "NeonBlue": uc_slider_clamped("", nb, 0, 1),
+            "Flicker": uc_slider_clamped("Flicker", 1.0, 0, 1),
+            "Grain": uc_slider_clamped("Film Grain", grain, 0, 2),
+            "Push": uc_slider_clamped("Push In", push, 0, 2),
+            "DiscSize": uc_slider("Disc Size", disc, 0.3, 2.0),
+            "Leak": uc_slider_clamped("Light Leak", leak, 0, 2),
+        }
+    )
+    inputs = {
+        "LogoSize": I(size), "OffsetX": I(0.0), "OffsetY": I(0.0),
+        "NeonRed": I(nr), "NeonGreen": I(ng), "NeonBlue": I(nb),
+        "Flicker": I(1.0), "Grain": I(grain), "Push": I(push),
+        "DiscSize": I(disc), "Leak": I(leak),
+    }
+    return controls, inputs
+
+
+def add_push(t, src, *, ctrl="Ctrl", pos=(0, -200)):
+    """ゆっくり寄って、終盤で少し速くなる。
+
+    等速で寄ると時計の針のように見える。終盤だけ加速させると、
+    引き込まれる感じが出る。参考にした素材もこの付け方だった。
+    """
+    t.tool(
+        "PushXf",
+        "Transform",
+        {
+            "Input": I(op=src),
+            "Size": I(expr=f"1+0.14*{ctrl}.Push*{PROG}^1.7"),
+            "MotionBlur": I(1), "Quality": I(4), "ShutterAngle": I(180),
+        },
+        pos=pos,
+    )
+    return "PushXf"
 
 
 def logo_controls(*, size=0.6, color=SOFT_GOLD, shadow=0.35):
@@ -322,8 +377,8 @@ def add_shine(t, logo_xf, *, ctrl="Ctrl", stage=1, pos=(-600, 200)):
         {
             **generator_image_tab(),
             "GlobalOut": I(20000),
-            "Type": I(__import__("engine").fuid("Gradient")),
-            "GradientType": I(__import__("engine").fuid("Linear")),
+            "Type": I(fuid("Gradient")),
+            "GradientType": I(fuid("Linear")),
             # 線形グラデーションの縞は軸と直交する。縦帯を横に走らせたい
             # なら、軸はほぼ水平でなければならない。ここを縦軸にすると
             # 水平の帯が斜めに流れる、まるで違うものになる。
@@ -362,7 +417,7 @@ def add_shine(t, logo_xf, *, ctrl="Ctrl", stage=1, pos=(-600, 200)):
         {
             "Background": I(op=logo_xf),
             "Foreground": I(op=band),
-            "Operator": I(__import__("engine").fuid("In")),
+            "Operator": I(fuid("In")),
         },
         pos=(pos[0] + 110, pos[1]),
     )
@@ -521,7 +576,7 @@ def add_cinematic(t, logo_xf, *, ctrl="Ctrl", pos=(-600, 0)):
         {
             "Background": I(op=bloom),
             "Foreground": I(op=streak),
-            "ApplyMode": I(__import__("engine").fuid("Screen")),
+            "ApplyMode": I(fuid("Screen")),
             "Blend": I(expr=f"0.55*(1-{ctrl}.A0)^0.8"),
         },
         pos=(pos[0] + 330, pos[1]),
@@ -568,7 +623,7 @@ def add_split(t, logo_xf, *, ctrl="Ctrl", amount=0.022, pos=(-600, 260)):
         {
             "Background": I(op="SplitRCol"),
             "Foreground": I(op="SplitCCol"),
-            "ApplyMode": I(__import__("engine").fuid("Screen")),
+            "ApplyMode": I(fuid("Screen")),
         },
         pos=(pos[0] + 220, pos[1]),
     )
@@ -581,7 +636,7 @@ def add_split(t, logo_xf, *, ctrl="Ctrl", amount=0.022, pos=(-600, 260)):
         {
             "Background": I(op=logo_xf),
             "Foreground": I(op="SplitMix"),
-            "ApplyMode": I(__import__("engine").fuid("Screen")),
+            "ApplyMode": I(fuid("Screen")),
             "Blend": I(expr=f"0.9*(1-{ctrl}.A0)"),
         },
         pos=(pos[0] + 330, pos[1]),
@@ -661,3 +716,290 @@ def photo_controls(*, zoom=0.05, size=1.0):
         "PanY": I(0.0),
     }
     return controls, inputs
+
+
+# ------------------------------------------- 42 Logo Sweep Reveal
+
+
+def add_sweep_reveal(t, logo_xf, *, ctrl="Ctrl", pos=(-600, 0)):
+    """光が横切り、その光がロゴを現していく。
+
+    ほかの 6 種はロゴを「出す」（不透明度・拡大・移動）のに対し、これは
+    覆いを外して「現す」。画面に何も飛び込んでこないので、本映像の上では
+    いちばん邪魔にならない。市販のロゴ素材でも定番の出し方。
+
+    3 枚で組む。
+      1. 進行に合わせて動く、柔らかい縁のワイプ（ロゴの見える範囲）
+      2. その先端に乗る、細い光の帯
+      3. 現れきったロゴ
+
+    ワイプは縦ではなく少し傾ける。水平だと機械的に見える。
+    """
+    # 1. ワイプ。左の外から右の外まで、少し傾けて通す。
+    #    縁をぼかしておかないと、まっすぐな線が横切るだけに見える。
+    t.tool(
+        "RevealWipe",
+        "Background",
+        {
+            **generator_image_tab(),
+            "GlobalOut": I(20000),
+            "Type": I(fuid("Gradient")),
+            "GradientType": I(fuid("Linear")),
+            "Start": I(expr=f"Point(-0.42+1.70*{ctrl}.A0, 0.70)"),
+            "End": I(expr=f"Point(-0.10+1.70*{ctrl}.A0, 0.30)"),
+            "Gradient": I(
+                Raw(
+                    "Gradient {\n"
+                    "\t\t\t\t\t\t\t\tColors = {\n"
+                    "\t\t\t\t\t\t\t\t\t[0] = { 1, 1, 1, 1 },\n"
+                    "\t\t\t\t\t\t\t\t\t[1] = { 1, 1, 1, 0 }\n"
+                    "\t\t\t\t\t\t\t\t}\n"
+                    "\t\t\t\t\t\t\t}"
+                )
+            ),
+        },
+        pos=pos,
+    )
+    # ロゴをワイプのアルファで抜く。Mask は「背景を前景のアルファで抜く」。
+    # In にすると出てくる色が前景＝ワイプの白になり、ロゴが消える。
+    t.tool(
+        "RevealCut",
+        "Merge",
+        {
+            "Background": I(op=logo_xf),
+            "Foreground": I(op="RevealWipe"),
+            "Operator": I(fuid("Mask")),
+        },
+        pos=(pos[0] + 120, pos[1]),
+    )
+
+    # 2. ワイプの先端に乗る光の帯。ロゴの内側だけに出す。
+    t.tool(
+        "RevealBand",
+        "Background",
+        {
+            **generator_image_tab(),
+            "GlobalOut": I(20000),
+            "Type": I(fuid("Gradient")),
+            "GradientType": I(fuid("Linear")),
+            "Start": I(expr=f"Point(-0.52+1.70*{ctrl}.A0, 0.70)"),
+            "End": I(expr=f"Point(0.00+1.70*{ctrl}.A0, 0.30)"),
+            "Gradient": I(
+                Raw(
+                    "Gradient {\n"
+                    "\t\t\t\t\t\t\t\tColors = {\n"
+                    "\t\t\t\t\t\t\t\t\t[0] = { 0, 0, 0, 0 },\n"
+                    "\t\t\t\t\t\t\t\t\t[0.52] = { 0, 0, 0, 0 },\n"
+                    "\t\t\t\t\t\t\t\t\t[0.70] = { 1.0, 0.94, 0.78, 0.45 },\n"
+                    "\t\t\t\t\t\t\t\t\t[0.80] = { 2.2, 2.0, 1.55, 1 },\n"
+                    "\t\t\t\t\t\t\t\t\t[0.90] = { 1.0, 0.94, 0.78, 0.35 },\n"
+                    "\t\t\t\t\t\t\t\t\t[1] = { 0, 0, 0, 0 }\n"
+                    "\t\t\t\t\t\t\t\t}\n"
+                    "\t\t\t\t\t\t\t}"
+                )
+            ),
+        },
+        pos=(pos[0], pos[1] + 140),
+    )
+    t.tool(
+        "RevealBandCut",
+        "Merge",
+        {
+            "Background": I(op=logo_xf),
+            "Foreground": I(op="RevealBand"),
+            "Operator": I(fuid("In")),
+        },
+        pos=(pos[0] + 120, pos[1] + 140),
+    )
+    t.tool(
+        "RevealMix",
+        "Merge",
+        {
+            "Background": I(op="RevealCut"),
+            "Foreground": I(op="RevealBandCut"),
+            "ApplyMode": I(fuid("Screen")),
+            # 通りすぎたら消す。残すとロゴが白飛びしたままになる
+            "Blend": I(expr=f"max(0,1-{ctrl}.A0)^0.5"),
+        },
+        pos=(pos[0] + 240, pos[1]),
+    )
+    return "RevealMix"
+
+
+#: クリップの尺で正規化した進行。寄りや光漏れをこれで動かす。
+PROG = "(time-comp.RenderStart)/max(1,comp.RenderEnd-comp.RenderStart)"
+
+
+# ------------------------------- 45/46: ストリート・ディスコ系
+
+def add_neon(t, logo_xf, *, ctrl="Ctrl", pos=(-600, 0)):
+    """ロゴのアルファから、暖かいネオンの縁を作る。
+
+    ロゴの PNG にネオンを焼き込んでおく手もあるが、それだと差し替えた
+    ロゴには効かない。アルファから作れば、どんなロゴでも同じ質感になる。
+
+    滲みを 2 段にする。近い滲みが管のふくらみ、遠い滲みが空気への
+    広がりを作る。1 段だとただのぼけた影にしか見えない。
+    """
+    r, g, b = NEON_WARM
+    t.tool(
+        "NeonTint",
+        "ColorGain",
+        {
+            "Input": I(op=logo_xf),
+            # 色を乗せるだけ。明るさを足すと、塗りつぶしのロゴでは
+            # 滲みが飽和して白い塊になり、ロゴの形が消える。
+            "GainRed": I(expr=f"{ctrl}.NeonRed"),
+            "GainGreen": I(expr=f"{ctrl}.NeonGreen"),
+            "GainBlue": I(expr=f"{ctrl}.NeonBlue"),
+        },
+        pos=pos,
+    )
+    t.tool(
+        "NeonNear",
+        "Glow",
+        {"Input": I(op="NeonTint"), "XGlowSize": I(11), "Glow": I(0.30),
+         "BlendClone": I(1.0)},
+        pos=(pos[0] + 110, pos[1]),
+    )
+    t.tool(
+        "NeonFar",
+        "Glow",
+        {"Input": I(op="NeonTint"), "XGlowSize": I(52), "Glow": I(0.40),
+         "BlendClone": I(1.0)},
+        pos=(pos[0] + 110, pos[1] + 90),
+    )
+    t.tool(
+        "NeonMix",
+        "Merge",
+        {
+            "Background": I(op="NeonFar"),
+            "Foreground": I(op="NeonNear"),
+            "ApplyMode": I(fuid("Screen")),
+        },
+        pos=(pos[0] + 230, pos[1] + 45),
+    )
+    # ごくわずかな明滅。実物のネオン管は完全には安定しない。
+    # 大きく振ると故障した看板に見えるので 4% にとどめる。
+    t.tool(
+        "NeonFlicker",
+        "ColorGain",
+        {
+            "Input": I(op="NeonMix"),
+            "GainRed": I(expr=f"(1+0.04*sin(time*0.9)*{ctrl}.Flicker)"),
+            "GainGreen": I(expr=f"(1+0.04*sin(time*0.9)*{ctrl}.Flicker)"),
+            "GainBlue": I(expr=f"(1+0.04*sin(time*0.9)*{ctrl}.Flicker)"),
+        },
+        pos=(pos[0] + 340, pos[1] + 45),
+    )
+    return "NeonFlicker"
+
+
+def add_grain(t, src, *, ctrl="Ctrl", pos=(-200, 300)):
+    """フィルムグレイン。素材の質感をアナログ寄りに寄せる。
+
+    ネオンやグラデーションはデジタルだと帯状の段差が出やすい。
+    粒を少し乗せると段差が散って、70 年代の映像に近づく。
+    """
+    t.tool(
+        "GrainNoise",
+        "FastNoise",
+        {
+            **generator_image_tab(),
+            "GlobalOut": I(20000),
+            "Detail": I(10.0),
+            "Contrast": I(1.0),
+            "XScale": I(0.6),
+            "SeetheRate": I(1.0),
+            "Seethe": I(expr="time*0.5"),
+        },
+        pos=pos,
+    )
+    t.tool(
+        "GrainMix",
+        "Merge",
+        {
+            "Background": I(op=src),
+            "Foreground": I(op="GrainNoise"),
+            "ApplyMode": I(fuid("Overlay")),
+            "Blend": I(expr=f"0.18*{ctrl}.Grain"),
+        },
+        pos=(pos[0] + 130, pos[1] - 150),
+    )
+    return "GrainMix"
+
+
+def add_light_leak(t, *, ctrl="Ctrl", pos=(-900, 460)):
+    """斜めに流れる虹色の光漏れ。
+
+    フィルムの感光漏れを模したもの。背後に置くと、黒い背景が
+    ただの黒でなくなって奥行きが出る。
+    """
+    t.tool(
+        "Leak",
+        "Background",
+        {
+            **generator_image_tab(),
+            "GlobalOut": I(20000),
+            "Type": I(fuid("Gradient")),
+            "GradientType": I(fuid("Linear")),
+            "Start": I(expr=f"Point(-0.35+0.9*{PROG}, 1.1)"),
+            "End": I(expr=f"Point(0.65+0.9*{PROG}, -0.1)"),
+            "Gradient": I(
+                Raw(
+                    "Gradient {\n"
+                    "\t\t\t\t\t\t\t\tColors = {\n"
+                    "\t\t\t\t\t\t\t\t\t[0] = { 0, 0, 0, 0 },\n"
+                    "\t\t\t\t\t\t\t\t\t[0.18] = { 0.95, 0.30, 0.10, 0.55 },\n"
+                    "\t\t\t\t\t\t\t\t\t[0.36] = { 0.95, 0.70, 0.15, 0.75 },\n"
+                    "\t\t\t\t\t\t\t\t\t[0.54] = { 0.30, 0.75, 0.55, 0.60 },\n"
+                    "\t\t\t\t\t\t\t\t\t[0.72] = { 0.25, 0.35, 0.85, 0.55 },\n"
+                    "\t\t\t\t\t\t\t\t\t[0.88] = { 0.55, 0.20, 0.70, 0.35 },\n"
+                    "\t\t\t\t\t\t\t\t\t[1] = { 0, 0, 0, 0 }\n"
+                    "\t\t\t\t\t\t\t\t}\n"
+                    "\t\t\t\t\t\t\t}"
+                )
+            ),
+        },
+        pos=pos,
+    )
+    # 帯のままだと紙を貼ったように見える。強くぼかして光にする
+    t.tool(
+        "LeakBlur",
+        "Blur",
+        {"Input": I(op="Leak"), "XBlurSize": I(150)},
+        pos=(pos[0] + 120, pos[1]),
+    )
+    return "LeakBlur"
+
+
+def add_disc(t, *, ctrl="Ctrl", pos=(-900, 620)):
+    """ロゴの背後に置く、紫の円盤。レコード盤を思わせる地。"""
+    ir, ig, ib = DISC_INNER
+    orr, og, ob = DISC_OUTER
+    t.tool(
+        "Disc",
+        "Background",
+        {
+            **generator_image_tab(),
+            "GlobalOut": I(20000),
+            "Type": I(fuid("Gradient")),
+            "GradientType": I(fuid("Radial")),
+            "Start": I(expr=f"Point(0.5, 0.5)"),
+            "End": I(expr=f"Point(0.5+0.19*{ctrl}.DiscSize, 0.5)"),
+            "Gradient": I(
+                Raw(
+                    "Gradient {\n"
+                    "\t\t\t\t\t\t\t\tColors = {\n"
+                    "\t\t\t\t\t\t\t\t\t[0] = { %.3f, %.3f, %.3f, 1 },\n"
+                    "\t\t\t\t\t\t\t\t\t[0.82] = { %.3f, %.3f, %.3f, 1 },\n"
+                    "\t\t\t\t\t\t\t\t\t[0.97] = { %.3f, %.3f, %.3f, 1 },\n"
+                    "\t\t\t\t\t\t\t\t\t[1] = { 0, 0, 0, 0 }\n"
+                    "\t\t\t\t\t\t\t\t}\n"
+                    "\t\t\t\t\t\t\t}" % (ir, ig, ib, orr, og, ob, orr, og, ob)
+                )
+            ),
+        },
+        pos=pos,
+    )
+    return "Disc"

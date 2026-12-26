@@ -22,6 +22,7 @@ from engine import (
     Ordered,
     Template,
     ctrl_tool,
+    fuid,
     uc_check,
     uc_label,
     uc_slider,
@@ -56,6 +57,13 @@ from logos import (
     add_logo_loader,
     add_logo_shadow,
     add_photo_frame,
+    add_sweep_reveal,
+    add_disc,
+    add_grain,
+    add_light_leak,
+    add_neon,
+    add_push,
+    street_controls,
     photo_controls,
     add_rays,
     add_rule_pair,
@@ -1005,6 +1013,128 @@ def gradient_background():
     return "25 Backdrop", t.render(), "Generators"
 
 
+def logo_reveal():
+    """光が横切り、その光がロゴを現していく。
+
+    ほかの 6 種がロゴを「出す」のに対し、これは覆いを外して「現す」。
+    画面に何も飛び込んでこないので、本映像の上ではいちばん邪魔にならない。
+    エンディングのロゴカードに向く。
+    """
+    t, xf, sh = _logo_base("ElegantLogoReveal", color=(1.0, 0.97, 0.92))
+    rev = add_sweep_reveal(t, xf)
+    finish_logo(t, [(sh, "Ctrl.E0*Ctrl.Shadow"), (rev, "Ctrl.B0")],
+                label="Logo", accent=False)
+    return "42 Logo Reveal", t.render(), "Generators"
+
+
+# ---------------------------- 45/46: ストリート・ディスコ系のロゴ
+
+
+def stack_street(t, layers, prefix="SMrg"):
+    """ストリート系の中間合成。
+
+    いちばん下から順に重ねる。Canvas を下敷きにしないのは、
+    グレインや寄りを「絵ができたあと」に掛けたいから。
+    """
+    below = None
+    for i, layer in enumerate(layers, start=1):
+        fg, blend = layer[0], layer[1]
+        mode = layer[2] if len(layer) > 2 else None
+        if below is None:
+            below = fg
+            continue
+        name = f"{prefix}{i}"
+        inputs = {"Background": I(op=below), "Foreground": I(op=fg)}
+        if mode:
+            inputs["ApplyMode"] = I(fuid(mode))
+        if blend and blend != "1":
+            inputs["Blend"] = I(expr=blend)
+        t.tool(name, "Merge", inputs, pos=(-100, 40 * i))
+        below = name
+    return below
+
+
+def _street_ctrl(t, **kw):
+    c, i = street_controls(**kw)
+    h_c, h_i = _headers(("HdrText", "Logo", 3),
+                        ("HdrOrn", "Look", 7),
+                        ("HdrAnim", "Animation", 4))
+    c.update(h_c)
+    i.update(h_i)
+    t.add("Ctrl", ctrl_tool(c, i, pos=(-2600, -220),
+                            in_pct=18, out_pct=14))
+    return "Ctrl"
+
+
+def _expose_street(t, *, disc=False, leak=False, size=0.6):
+    t.expose("Ctrl", "HdrText", "Logo")
+    t.expose("Logo", "Clip", "Logo Image")
+    t.expose("Ctrl", "LogoSize", "Logo Size", default=size)
+    t.expose("Ctrl", "HdrOrn", "Look")
+    t.expose("Ctrl", "NeonRed", "Neon Color", group=61, default=1.0)
+    t.expose("Ctrl", "NeonGreen", group=61, default=0.56)
+    t.expose("Ctrl", "NeonBlue", group=61, default=0.18)
+    t.expose("Ctrl", "Flicker", "Flicker", default=1.0)
+    t.expose("Ctrl", "Grain", "Film Grain", default=1.0)
+    t.expose("Ctrl", "Push", "Push In", default=1.0)
+    if disc:
+        t.expose("Ctrl", "DiscSize", "Disc Size", default=1.0)
+    if leak:
+        t.expose("Ctrl", "Leak", "Light Leak", default=1.0)
+    t.expose("Ctrl", "HdrAnim", "Animation")
+    t.expose("Ctrl", "InEnable", "In Animation", default=1)
+    t.expose("Ctrl", "InPct", "In Duration (%)", default=18)
+    t.expose("Ctrl", "OutEnable", "Out Animation", default=1)
+    t.expose("Ctrl", "OutPct", "Out Duration (%)", default=14)
+
+
+def logo_neon():
+    """ロゴのアルファから暖かいネオンの縁を作る。70 年代ディスコ。
+
+    ロゴの PNG にネオンを焼き込む手もあるが、それだと差し替えたロゴに
+    効かない。アルファから作れば、どんなロゴでも同じ質感になる。
+    """
+    t = Template("ElegantLogoNeon", category="Generators")
+    _street_ctrl(t, disc=0.0, leak=0.0)
+    xf = add_logo_loader(t)
+    neon = add_neon(t, xf)
+    # ネオンを下、素のロゴを上に重ねる。上を Screen にすると
+    # 滲みと足し合わさって白く飛ぶ。
+    body = stack_street(t, [(neon, "1"), (xf, "1")])
+    pushed = add_push(t, body)
+    out = add_grain(t, pushed)
+    add_canvas(t)
+    add_output(t, stack(t, [(out, "Ctrl.E0")]))
+    _expose_street(t)
+    return "45 Logo Neon", t.render(), "Generators"
+
+
+def logo_disco():
+    """紫の円盤を背に、虹色の光漏れが斜めに流れる。
+
+    Hustle の発表会向け。ネオンのロゴが円盤の上に乗る。
+    """
+    t = Template("ElegantLogoDisco", category="Generators")
+    _street_ctrl(t, size=0.46)
+    xf = add_logo_loader(t)
+    neon = add_neon(t, xf)
+    disc = add_disc(t)
+    leak = add_light_leak(t)
+    # 光漏れは薄く。前に出すほど画面を覆ってしまう。
+    body = stack_street(t, [
+        (disc, "1"),
+        (leak, "Ctrl.Leak*0.20", "Screen"),
+        (neon, "1", "Screen"),
+        (xf, "1"),
+    ])
+    pushed = add_push(t, body)
+    out = add_grain(t, pushed)
+    add_canvas(t)
+    add_output(t, stack(t, [(out, "Ctrl.E0")]))
+    _expose_street(t, disc=True, leak=True, size=0.46)
+    return "46 Logo Disco", t.render(), "Generators"
+
+
 BUILDERS = [
     sprig_large,
     sprig_lower_third,
@@ -1023,6 +1153,9 @@ BUILDERS = [
     logo_slide,
     logo_cinematic,
     logo_street,
+    logo_reveal,
+    logo_neon,
+    logo_disco,
     name_simple,
     name_couple,
     name_plate,
