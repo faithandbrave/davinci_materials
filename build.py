@@ -69,6 +69,7 @@ from logos import (
     add_beat_pulse,
     add_neon,
     add_push,
+    add_slice_reveal,
     street_controls,
     photo_controls,
     add_rays,
@@ -1190,6 +1191,25 @@ def logo_beat():
     return "47 Logo Beat", t.render(), "Generators"
 
 
+def logo_slice():
+    """ロゴを横に数段へ切り、ずれた状態から揃って像が合う。
+
+    ストリート寄りの出し方。段ごとに別の向きへずらしておき、
+    進行につれて 0 へ戻す。揃ったあとは継ぎ目が見えない。
+    """
+    t = Template("ElegantLogoSlice", category="Generators")
+    _street_ctrl(t, disc=0.0, leak=0.0)
+    xf = add_logo_loader(t)
+    sl = add_slice_reveal(t, xf)
+    neon = add_neon(t, sl)
+    body = stack_street(t, [(neon, "1"), (sl, "1")])
+    out = add_grain(t, body)
+    add_canvas(t)
+    add_output(t, stack(t, [(out, "Ctrl.E0")]))
+    _expose_street(t, push=False)
+    return "48 Logo Slice", t.render(), "Generators"
+
+
 BUILDERS = [
     sprig_large,
     sprig_lower_third,
@@ -1212,6 +1232,7 @@ BUILDERS = [
     logo_neon,
     logo_disco,
     logo_beat,
+    logo_slice,
     name_simple,
     name_couple,
     name_plate,

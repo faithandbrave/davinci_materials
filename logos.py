@@ -34,6 +34,7 @@ Loader の出力は画像そのものの大きさなので、そのまま使う�
 from __future__ import annotations
 
 import math
+import random
 
 from engine import (
     DUR,
@@ -1038,3 +1039,81 @@ def add_beat_pulse(t, src, *, ctrl="Ctrl", pos=(0, -340)):
         pos=pos,
     )
     return "BeatXf"
+
+
+def add_slice_reveal(t, logo_xf, *, ctrl="Ctrl", bands=7, pos=(-600, 0)):
+    """ロゴを横に数段へ切り、ずれた状態から揃って像が合う。
+
+    ストリート寄りの出し方。段ごとに別の向きへずらしておき、
+    進行につれて 0 へ戻す。段の境目は水平なので、揃ったあとは
+    継ぎ目が見えない。
+
+    段は奇数にする。偶数だと中央に境目が来て、ロゴの真ん中が
+    割れて見えることがある。
+
+    帯は画面全体ではなく、ロゴの高さに合わせて張る。画面を等分すると
+    ロゴが 1〜2 帯に収まってしまい、分割がまったく見えない。
+    """
+    import math as _m
+
+    rnd = random.Random(90210)
+    names = []
+    # ロゴの高さの見当。Letterbox で画面高に正規化してあるので、
+    # LogoSize がそのまま縦の占有率に近い。少し広めに取って外す。
+    span = f"({ctrl}.LogoSize*1.15)"
+    for i in range(bands):
+        # その段だけを残すマスク。上下の縁をわずかにぼかして継ぎ目を隠す
+        mk = f"SliceMask{i}"
+        # マスクのツール名は RectangleMask。Rectangle という名前の
+        # ツールは Fusion にない（出荷テンプレートにも前例がゼロ）。
+        t.tool(
+            mk,
+            "RectangleMask",
+            {
+                "Width": I(2.0),
+                "Height": I(expr=f"{span}/{bands}"),
+                "Center": I(
+                    expr=f"Point(0.5, 0.5-{span}/2+{span}*{(i + 0.5) / bands:.5f})"
+                ),
+                "SoftEdge": I(0.0008),
+            },
+            pos=(pos[0], pos[1] + 70 * i),
+        )
+        # 段ごとに別の向き・別の量でずらす
+        dx = rnd.uniform(-1, 1)
+        dx = (0.10 if dx >= 0 else -0.10) * (0.45 + abs(dx) * 0.55)
+        nm = f"Slice{i}"
+        t.tool(
+            nm,
+            "Transform",
+            {
+                "Input": I(op=logo_xf),
+                "Center": I(expr=f"Point(0.5+{dx:.4f}*(1-{ctrl}.A0)^1.6, 0.5)"),
+                "MotionBlur": I(1), "Quality": I(4), "ShutterAngle": I(180),
+            },
+            pos=(pos[0] + 120, pos[1] + 70 * i),
+        )
+        cut = f"SliceCut{i}"
+        t.tool(
+            cut,
+            "Merge",
+            {
+                "Background": I(op=nm),
+                "Foreground": I(op=mk, src="Mask"),
+                "Operator": I(fuid("Mask")),
+            },
+            pos=(pos[0] + 240, pos[1] + 70 * i),
+        )
+        names.append(cut)
+
+    below = names[0]
+    for i, nm in enumerate(names[1:], start=1):
+        mg = f"SliceMrg{i}"
+        t.tool(
+            mg,
+            "Merge",
+            {"Background": I(op=below), "Foreground": I(op=nm)},
+            pos=(pos[0] + 360, pos[1] + 70 * i),
+        )
+        below = mg
+    return below
