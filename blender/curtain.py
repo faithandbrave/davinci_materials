@@ -34,7 +34,9 @@ def parse_args(argv):
         argv = []
     p = argparse.ArgumentParser()
     p.add_argument("--out", default="media/curtain")
-    p.add_argument("--frames", type=int, default=120)
+    # 尺。動きが終わったあと、収まった状態を 1 秒ほど残す。
+    # 編集側でフリーズや延長ができるように、尻は静止させておく。
+    p.add_argument("--frames", type=int, default=136)
     p.add_argument("--settle", type=int, default=10, help="開き始めるまでの静止フレーム")
     p.add_argument("--width", type=int, default=1920)
     p.add_argument("--height", type=int, default=1080)
@@ -67,8 +69,8 @@ PANEL_H = 5.3  # 丈。画面下端より下まで垂らす
 TOP_Z = 5.05  # 吊り元の高さ。画面上端より上に出して、吊り元を見せない
 OVERLAP = 0.12  # 左右が中央で重なる量
 PLEAT_AMP = 0.56  # 吊った状態のひだの深さ（--pleat-amp で上書き）
-GATHER = 0.21  # 開ききったとき、幅が何倍まで縮むか
-PULL_OUT = 0.14  # 寄せた束を外へ逃がす量。市販の幕素材は左右に脚を残す
+GATHER = 0.15  # 開ききったとき、幅が何倍まで縮むか
+PULL_OUT = 0.27  # 寄せた束を外へ逃がす量。市販の幕素材は左右に脚を残す
 HEM = 0.11  # 裾の折り返し。重りの代わりに生地を二重にする
 #: 右の幕を手前に重ねる量と、その効く幅。
 #: ひだを深くしたぶん、左右の折りが中央で互いを突き抜けていた。
@@ -113,6 +115,31 @@ PIN_ROWS = ((1.0, 0), (0.55, 1), (0.22, 2))
 #: シェイプキーで動かすときの、行ごとの追従量
 PIN_OPEN_SCALE = {0: 1.0, 1: 0.92, 2: 0.78}
 
+#: 前端（内側の縁）を引く範囲と強さ。
+#: 上端だけを引くと裾が引きずられて遅れ、下側が遅れて開いて見える。
+#: 実際の引き割り幕は前端に引き綱が通っていて、縁全体が一緒に動く。
+#: 高さの中ほどをいちばん強く引き、上下がそれに付いてくるようにする。
+EDGE_SPAN = 0.085  # 幅のうち、前端として引く割合
+EDGE_PULL = 1.00  # 高さ中央での引きの強さ
+EDGE_TOP = 0.80  # 上端での強さ
+EDGE_BOTTOM = 0.88  # 裾での強さ。弱いと裾だけ 遅れる
+EDGE_PEAK = 0.46  # いちばん強く引く高さ (0=レール, 1=裾)
+
+
+def edge_weight(u: float, v: float) -> float:
+    """前端をどれだけ引くか。u=0 が内側の縁、v=0 がレール。"""
+    if u >= EDGE_SPAN:
+        return 0.0
+    across = 1.0 - u / EDGE_SPAN
+    across = across * across * (3.0 - 2.0 * across)
+    if v <= EDGE_PEAK:
+        t = v / EDGE_PEAK
+        along = EDGE_TOP + (EDGE_PULL - EDGE_TOP) * t
+    else:
+        t = (v - EDGE_PEAK) / (1.0 - EDGE_PEAK)
+        along = EDGE_PULL + (EDGE_BOTTOM - EDGE_PULL) * t
+    return across * along
+
 #: 寄せたときのひだの深さの倍率は固定値にせず、上端の弧長が変わらない値を解く。
 #: ここを決め打ちにすると、ピン留めした上端が布を引き伸ばして帆のように張る。
 
@@ -142,22 +169,24 @@ CAM_LENS = 35.0
 OPEN_KEYS = (
     (1, 0.000, "AUTO_CLAMPED"),
     (12, 0.000, "AUTO_CLAMPED"),
-    (24, 0.140, "AUTO_CLAMPED"),  # 静かに動き出す
-    (40, 0.420, "AUTO_CLAMPED"),
-    (58, 0.720, "AUTO_CLAMPED"),  # 一定の速さで滑らせる
-    (76, 0.910, "AUTO_CLAMPED"),
-    (94, 0.985, "AUTO_CLAMPED"),  # 長くかけて止まる
-    (112, 1.000, "AUTO_CLAMPED"),
+    (26, 0.110, "AUTO_CLAMPED"),  # 静かに動き出す
+    (44, 0.360, "AUTO_CLAMPED"),
+    (62, 0.640, "AUTO_CLAMPED"),  # 一定の速さで滑らせる
+    (80, 0.855, "AUTO_CLAMPED"),
+    (96, 0.970, "AUTO_CLAMPED"),  # 長くかけて止まる
+    (108, 1.000, "AUTO_CLAMPED"),
 )
-#: 右の幕は少し遅れて、締まりもわずかに緩い。完全に同時だと機械に見える。
-SIDE_DELAY = {-1: 0, 1: 2}
-SIDE_GAIN = {-1: 1.0, 1: 0.985}
+#: 左右の時間差と締まりの差。
+#: 左右は同時に動かす。ずらすと片側が遅れて見え、優雅さが損なわれる。
+SIDE_DELAY = {-1: 0, 1: 0}
+SIDE_GAIN = {-1: 1.0, 1: 1.0}
 
 
 
-#: 左右で本数と位相を変える。完全な鏡像だと一目で CG に見える。
-SIDE_PLEATS = {-1: 10, 1: 9}
-SIDE_PHASE = {-1: 0.0, 1: 1.37}
+#: 左右のひだ。鏡像にすると CG っぽくなるという考え方もあるが、
+#: 緞帳は左右対称に吊るものなので、揃えるほうが落ち着いて見える。
+SIDE_PLEATS = {-1: 9, 1: 9}
+SIDE_PHASE = {-1: 0.0, 1: 0.0}
 
 
 #: ひだ 1 周期のうち、手前を向いた面が占める割合。
@@ -266,8 +295,7 @@ def make_panel(name: str, side: int, args) -> bpy.types.Object:
     # 内側の端が中央（x=0）を OVERLAP ぶん越える位置に来るようにする
     x_inner = -side * OVERLAP
     x_outer = side * PANEL_W - side * OVERLAP
-    # 吊り込みの個体差。左右の高さをわずかに変える
-    top_z = TOP_Z - (0.015 if side < 0 else 0.0)
+    top_z = TOP_Z
 
     # 生地の長さで刻む。最後の HEM ぶんは裏へ折り返して二重にする。
     # Blender の布は頂点ごとの質量を持てないので、重りを入れるには
@@ -307,11 +335,21 @@ def make_panel(name: str, side: int, args) -> bpy.types.Object:
     obj = bpy.data.objects.new(name, mesh)
     bpy.context.collection.objects.link(obj)
 
-    # 上端をピン留めする。1 行だけ固定して次の行をいきなり自由にすると、
-    # レール直下で布が裂けたように折れるので、3 行かけて羽根付けする。
+    # ピン留め。レールの 3 行に加えて、前端の縦一列も引く。
+    # レールだけだと裾が引きずられるだけになり、下側が遅れて開く。
     group = obj.vertex_groups.new(name="pin")
+    weights = {}
     for weight, row in PIN_ROWS:
-        group.add([row * (nx + 1) + i for i in range(nx + 1)], weight, "REPLACE")
+        for ix in range(nx + 1):
+            weights[row * (nx + 1) + ix] = weight
+    for iz, (_z, _y, v) in enumerate(rows):
+        for ix in range(nx + 1):
+            w = edge_weight(ix / nx, v)
+            if w > 0.004:
+                idx = iz * (nx + 1) + ix
+                weights[idx] = max(weights.get(idx, 0.0), w)
+    for idx, w in weights.items():
+        group.add([idx], w, "REPLACE")
 
     # 折り返した裾は曲げだけ硬くする。芯地を入れた裾の代わり。
     hem_rows = [i for i, (_, y_off, _) in enumerate(rows) if y_off > 0.0]
@@ -321,24 +359,25 @@ def make_panel(name: str, side: int, args) -> bpy.types.Object:
             [r * (nx + 1) + i for r in hem_rows for i in range(nx + 1)], 1.0, "REPLACE"
         )
 
-    # 開いた状態をシェイプキーで作る。動かすのはピン留めした行だけで、
+    # 開いた状態をシェイプキーで作る。引いた頂点だけが動き、
     # 残りはシミュレーションが引きずってくれる。
     obj.shape_key_add(name="Basis", from_mix=False)
     key = obj.shape_key_add(name="Open", from_mix=False)
     amp = solve_gather_amp(x_inner, x_outer, side, pleats, phase0)
     print(f"[curtain] {name}: gather amp = {amp:.3f}")
     anchor = x_outer + side * PULL_OUT
-    for ix in range(nx + 1):
+    for idx, w in weights.items():
+        iz, ix = divmod(idx, nx + 1)
         u = ix / nx
+        v = rows[iz][2]
+        bx, by, bz = verts[idx]
         x = x_inner + (x_outer - x_inner) * u
         gx = anchor + (x - x_outer) * GATHER
-        gy = amp * pleat_depth(u, 0.0, pleats, phase0)
-        dx, dy = gx - x, gy - pleat_depth(u, 0.0, pleats, phase0)
-        for weight, row in PIN_ROWS:
-            idx = row * (nx + 1) + ix
-            bx, by, bz = verts[idx]
-            scale = PIN_OPEN_SCALE[row]
-            key.data[idx].co = (bx + dx * scale, by + dy * scale, bz)
+        gy = amp * pleat_depth(u, v, pleats, phase0)
+        scale = w
+        if iz in PIN_OPEN_SCALE and iz * (nx + 1) + ix in weights and u >= EDGE_SPAN:
+            scale = PIN_OPEN_SCALE[iz]
+        key.data[idx].co = (bx + (gx - x) * scale, by + (gy - by) * scale, bz)
 
     delay = SIDE_DELAY[side]
     gain = SIDE_GAIN[side]
@@ -359,19 +398,19 @@ def make_panel(name: str, side: int, args) -> bpy.types.Object:
     mod = obj.modifiers.new("Cloth", "CLOTH")
     s = mod.settings
     s.quality = 11
-    s.mass = 0.55  # 重いベルベット。質量と剛性の比が垂れ方を決める
+    s.mass = 0.38  # 重すぎると引かれたときに裾が振り子のように暴れる
     # 伸びと縮みは非対称にする。布は伸びないが、縮むときは座屈する。
     # 同じ値にすると、寄せたときに座屈せず引き伸ばされて帆になる。
     s.tension_stiffness = 40.0
     s.compression_stiffness = 3.0
     s.shear_stiffness = 5.0
-    s.bending_stiffness = 3.2  # 低いと裾が巻き上がって旗のように暴れる
-    s.air_damping = 4.2  # 高くして、布が塊として動くようにする
+    s.bending_stiffness = 5.4  # 低いと裾が巻き上がって旗のように暴れる
+    s.air_damping = 7.0  # 高くして、布が塊として静かに動くようにする
     s.vertex_group_mass = "pin"
     s.pin_stiffness = 1.0
     if hem_rows:
         s.vertex_group_bending = "hem"
-        s.bending_stiffness_max = 9.0
+        s.bending_stiffness_max = 4.0
     col = mod.collision_settings
     # 判定距離は辺長 (約 0.046 m) の 1/3 に取る。1/8 では折り返しが
     # 触れ合う前に貫通してしまい、計算時間だけ使って何も効かない。
