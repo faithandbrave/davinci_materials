@@ -347,32 +347,91 @@ def make_valance(args) -> bpy.types.Object:
     return obj
 
 
-def make_velvet() -> bpy.types.Material:
-    """ビロード。拡散は暗く、斜めから見たときだけ赤く照る。"""
-    mat = bpy.data.materials.new("Velvet")
+def _o(node, ident):
+    """出力ソケットの名前も UI 言語で訳される。identifier で引く。"""
+    return next(s for s in node.outputs if s.identifier == ident)
+
+def make_velvet(dim_x=PANEL_W, dim_z=PANEL_H, name="Velvet"):
+    """ビロード。毛羽（nap）とクラッシュ斑を手続き的に作る。
+
+    一様な地色に sheen を 1 枚かけただけだと、しわがどれも解析的な階調に
+    なり、成形したビニールにしか見えない。実物の切りパイルは毛羽の向きが
+    不揃いなので、数 cm 単位の斑と 1 cm 単位の粒が常に出ている。
+
+    dim_x / dim_z は貼る先のバウンディングボックス寸法。Generated 座標は
+    軸ごとに 0..1 へ正規化されるため、渡さないと物体ごとに柄の大きさが
+    変わる（幕と飾り幕で縦横比が 3 倍違う）。
+
+    メッシュは from_pydata で作っていて UV が無いので Generated を使う。
+    これは消去法ではなく、Generated は元メッシュに頂点ごとに保持されるため、
+    布が変形しても柄が泳がないという利点がある。Object 座標では泳ぐ。
+    """
+    mat = bpy.data.materials.new(name)
     mat.use_nodes = True
-    # Blender の UI 言語によってノード名もソケット名も訳される。
-    # 変わらないのは bl_idname と identifier なので、そちらで引く。
-    bsdf = next(
-        n for n in mat.node_tree.nodes if n.bl_idname == "ShaderNodeBsdfPrincipled"
-    )
-    sockets = {s.identifier: s for s in bsdf.inputs}
+    nt = mat.node_tree; N = nt.nodes; L = nt.links
+    bsdf = next(n for n in N if n.bl_idname == "ShaderNodeBsdfPrincipled")
+    S = {s.identifier: s for s in bsdf.inputs}
 
-    def put(name, value):
-        if name in sockets:
-            sockets[name].default_value = value
+    NAP_MM = 11.5                       # 毛羽の見かけの粒の大きさ
+    sx = dim_x / (NAP_MM * 0.001)
+    tc = N.new("ShaderNodeTexCoord")
+    mp = N.new("ShaderNodeMapping"); mi = {s.identifier: s for s in mp.inputs}
+    mi["Scale"].default_value = (1.0, 1.0, dim_z / dim_x)
+    L.new(tc.outputs["Generated"], mi["Vector"])
 
-    # ビロードは拡散をほとんど返さない。見えている赤はほぼ sheen の反射。
-    # 映画祭のレッドカーペットの緋色。暗い臙脂だと重くなりすぎる。
-    # 映画祭のレッドカーペットの緋色。
-    # 地色を上げて明るくすると、しわの陰影が飛んで塗った板に見える。
-    # 地色は抑えたまま、光量で緋色まで持ち上げる。
-    put("Base Color", (0.082, 0.0050, 0.0072, 1.0))
-    put("Roughness", 0.93)
-    put("Specular IOR Level", 0.10)
-    put("Sheen Weight", 1.0)
-    put("Sheen Roughness", 0.33)
-    put("Sheen Tint", (1.0, 0.25, 0.19, 1.0))
+    def noise(scale, detail, rough, dist=0.0, lac=2.0):
+        n = N.new("ShaderNodeTexNoise"); i = {s.identifier: s for s in n.inputs}
+        i["Scale"].default_value = scale; i["Detail"].default_value = detail
+        i["Roughness"].default_value = rough; i["Distortion"].default_value = dist
+        i["Lacunarity"].default_value = lac
+        L.new(mp.outputs["Vector"], i["Vector"]); return n
+
+    nap   = noise(sx,         9.0, 0.62, 0.25, 2.1)
+    weave = noise(sx * 0.28,  2.0, 0.40, 0.0,  3.4)
+    crush = noise(sx * 0.076, 5.0, 0.52, 0.35)
+
+    mix = N.new("ShaderNodeMix"); mix.data_type = "FLOAT"
+    mxi = {s.identifier: s for s in mix.inputs}
+    mxi["Factor_Float"].default_value = 0.35
+    L.new(nap.outputs["Fac"], mxi["A_Float"]); L.new(weave.outputs["Fac"], mxi["B_Float"])
+    bump = N.new("ShaderNodeBump"); bi = {s.identifier: s for s in bump.inputs}
+    bi["Strength"].default_value = 0.30; bi["Distance"].default_value = 0.006
+    L.new(_o(mix, "Result_Float"), bi["Height"])
+    L.new(bump.outputs["Normal"], S["Normal"])
+
+    mr = N.new("ShaderNodeMapRange"); ri = {s.identifier: s for s in mr.inputs}
+    ri["From Min"].default_value = 0.30; ri["From Max"].default_value = 0.72
+    ri["To Min"].default_value = 0.62;  ri["To Max"].default_value = 1.00
+    L.new(crush.outputs["Fac"], ri["Value"]); L.new(mr.outputs["Result"], S["Sheen Weight"])
+
+    ramp = N.new("ShaderNodeValToRGB"); e = ramp.color_ramp.elements
+    e[0].position = 0.30; e[0].color = (0.01820, 0.00112, 0.00154, 1.0)
+    e[1].position = 0.76; e[1].color = (0.05040, 0.00294, 0.00364, 1.0)
+    L.new(crush.outputs["Fac"], {s.identifier: s for s in ramp.inputs}["Fac"])
+
+    sep = N.new("ShaderNodeSeparateXYZ")
+    L.new(tc.outputs["Generated"], {s.identifier: s for s in sep.inputs}["Vector"])
+    g = N.new("ShaderNodeMapRange"); gi = {s.identifier: s for s in g.inputs}
+    g.clamp = True
+    gi["From Min"].default_value = 0.0;  gi["From Max"].default_value = 0.45
+    gi["To Min"].default_value = 0.62;   gi["To Max"].default_value = 1.00
+    L.new(sep.outputs["Z"], gi["Value"])
+    cc = N.new("ShaderNodeCombineColor"); ci = {s.identifier: s for s in cc.inputs}
+    for k in ("Red", "Green", "Blue"):
+        L.new(g.outputs["Result"], ci[k])
+    dark = N.new("ShaderNodeMix"); dark.data_type = "RGBA"; dark.blend_type = "MULTIPLY"
+    di = {s.identifier: s for s in dark.inputs}
+    di["Factor_Float"].default_value = 1.0
+    L.new(ramp.outputs["Color"], di["A_Color"]); L.new(cc.outputs["Color"], di["B_Color"])
+    L.new(_o(dark, "Result_Color"), S["Base Color"])
+
+    S["Roughness"].default_value = 0.95
+    if "Diffuse Roughness" in S:
+        S["Diffuse Roughness"].default_value = 0.60
+    S["Specular IOR Level"].default_value = 0.06
+    S["Sheen Weight"].default_value = 1.0
+    S["Sheen Roughness"].default_value = 0.80
+    S["Sheen Tint"].default_value = (1.0, 0.078, 0.105, 1.0)
     return mat
 
 
@@ -397,18 +456,35 @@ def setup_scene(args):
     scene.render.resolution_y = args.height
     scene.render.resolution_percentage = 100
     scene.render.film_transparent = True
+    # 既定の AgX はハイライトを白へ寄せて脱色する。実写の肌には正しいが、
+    # 彩度の高いグラフィック素材には合わない。緋色が頂点でサーモンピンクに
+    # なってしまい、あとから Resolve で彩度を戻すこともできない。
+    scene.view_settings.view_transform = "Standard"
+    scene.view_settings.look = "None"
 
-    for engine in ("BLENDER_EEVEE_NEXT", "BLENDER_EEVEE", "CYCLES"):
-        try:
-            scene.render.engine = engine
-            break
-        except TypeError:
-            continue
-    if hasattr(scene, "eevee"):
-        if hasattr(scene.eevee, "taa_render_samples"):
-            scene.eevee.taa_render_samples = args.samples
-        if hasattr(scene.eevee, "use_raytracing"):
-            scene.eevee.use_raytracing = True
+    # EEVEE だとしわの谷に遮蔽が出ず、折り重なった部分が沈まない。
+    # ワールド が黒でフィルムも透明なので、スクリーン空間の反射も拾うものがない。
+    # Cycles なら谷が沈み、ひだ同士の跳ね返りも出る。実測 3.3 秒/フレームで、
+    # 120 フレームでも 7 分程度に収まる。輪郭に出る明るいフリンジも消える。
+    scene.render.engine = "CYCLES"
+    try:
+        prefs = bpy.context.preferences.addons["cycles"].preferences
+        prefs.compute_device_type = "METAL"
+        prefs.get_devices()
+        for dev in prefs.devices:
+            dev.use = dev.type == "METAL"
+        scene.cycles.device = "GPU"
+    except Exception as exc:
+        print(f"[curtain] GPU 設定に失敗、CPU で続行: {exc}")
+    scene.cycles.samples = args.samples
+    scene.cycles.use_adaptive_sampling = True
+    scene.cycles.adaptive_threshold = 0.025
+    scene.cycles.use_denoising = True
+    scene.cycles.denoiser = "OPENIMAGEDENOISE"
+    scene.cycles.max_bounces = 4
+    scene.cycles.diffuse_bounces = 3
+    scene.cycles.glossy_bounces = 2
+    scene.cycles.transmission_bounces = 1
 
     # ワールドの環境光を消す。既定の灰色のままだと、ひだの谷まで
     # 均一に照らされて、布が波板のように平たく見える。
@@ -427,11 +503,8 @@ def setup_scene(args):
     scene.render.motion_blur_shutter = 0.5
     if hasattr(scene.render, "motion_blur_position"):
         scene.render.motion_blur_position = "CENTER"
-    if hasattr(scene, "eevee"):
-        if hasattr(scene.eevee, "motion_blur_steps"):
-            scene.eevee.motion_blur_steps = 2
-        if hasattr(scene.eevee, "motion_blur_max"):
-            scene.eevee.motion_blur_max = 48
+    if hasattr(scene, "cycles") and hasattr(scene.cycles, "motion_blur_position"):
+        scene.cycles.motion_blur_position = "CENTER"
 
     scene.render.image_settings.file_format = "PNG"
     scene.render.image_settings.color_mode = "RGBA"
@@ -456,18 +529,18 @@ def setup_scene(args):
     # しわに陰を付けるため、正面ではなく斜め上から当てる
     add_light(
         "Key", (-5.2, -6.0, 7.4), (math.radians(46), 0, math.radians(-38)),
-        5200, (1.0, 0.95, 0.90), 4.0,
+        2340, (1.00, 0.97, 0.95), 4.0,
     )
     # 反対側からの弱い補助光
     # 反対側からの弱い補助光。谷を完全に潰さない程度に
     add_light(
         "Fill", (5.6, -5.4, 3.2), (math.radians(80), 0, math.radians(52)),
-        1500, (1.0, 0.86, 0.80), 5.0,
+        630, (1.00, 0.90, 0.88), 5.0,
     )
     # フットライト。足元から暖かく照らす
     add_light(
         "Foot", (0.0, -2.6, -1.2), (math.radians(-58), 0, 0),
-        2200, (1.0, 0.58, 0.30), 8.0,
+        836, (1.00, 0.44, 0.34), 8.0,
     )
     return scene
 
@@ -477,12 +550,14 @@ def main():
     clear_scene()
     scene = setup_scene(args)
 
-    velvet = make_velvet()
+    panel_mat = make_velvet(PANEL_W, PANEL_H, "VelvetPanel")
     for name, side in (("CurtainL", -1), ("CurtainR", 1)):
-        obj = make_panel(name, side, args)
-        obj.data.materials.append(velvet)
+        make_panel(name, side, args).data.materials.append(panel_mat)
     if not args.no_valance:
-        make_valance(args).data.materials.append(velvet)
+        val_mat = make_velvet(
+            2 * (PANEL_W - OVERLAP + VAL_MARGIN), VAL_H + VAL_DEPTH, "VelvetValance"
+        )
+        make_valance(args).data.materials.append(val_mat)
 
     out = os.path.abspath(args.out)
     os.makedirs(out, exist_ok=True)
