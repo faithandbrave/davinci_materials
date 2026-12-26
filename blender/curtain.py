@@ -56,6 +56,7 @@ OVERLAP = 0.12  # 左右が中央で重なる量
 PLEAT_AMP = 0.165  # 吊った状態のひだの深さ
 GATHER = 0.21  # 開ききったとき、幅が何倍まで縮むか
 PULL_OUT = 0.14  # 寄せた束を外へ逃がす量。市販の幕素材は左右に脚を残す
+HEM = 0.11  # 裾の折り返し。重りの代わりに生地を二重にする
 #: ピン留めする行と重み。1 行だけ固定すると、レール直下で布が折れる。
 PIN_ROWS = ((1.0, 0), (0.55, 1), (0.22, 2))
 #: シェイプキーで動かすときの、行ごとの追従量
@@ -68,7 +69,7 @@ PIN_OPEN_SCALE = {0: 1.0, 1: 0.92, 2: 0.78}
 VAL_H = 1.30  # 丈
 VAL_DEPTH = 0.46  # 裾の波の深さ
 VAL_SCALLOPS = 7  # 波の数
-VAL_PLEATS = 15  # ひだの数
+VAL_PLEATS = 14  # ひだの数。スカラップの 2 倍にして、山と谷にひだを登録させる
 VAL_PLEAT_AMP = 0.115
 VAL_Y = -0.46  # 幕より手前に出す（カメラは -Y 側）
 VAL_MARGIN = 0.40  # 左右に広げる量
@@ -185,14 +186,28 @@ def make_panel(name: str, side: int, args) -> bpy.types.Object:
     # 吊り込みの個体差。左右の高さをわずかに変える
     top_z = TOP_Z - (0.015 if side < 0 else 0.0)
 
+    # 生地の長さで刻む。最後の HEM ぶんは裏へ折り返して二重にする。
+    # Blender の布は頂点ごとの質量を持てないので、重りを入れるには
+    # 実物と同じく裾を折り返して面積を倍にするのが筋。折り返しが無いと
+    # 裾が紙のように薄く切れ、振られたときに巻き上がる。
+    rows = []
+    step = (PANEL_H + HEM) / nz
+    travelled = 0.0
+    while travelled <= PANEL_H + HEM + 1e-9 and len(rows) <= nz:
+        if travelled <= PANEL_H:
+            rows.append((top_z - travelled, 0.0, min(travelled / PANEL_H, 1.0)))
+        else:
+            back = travelled - PANEL_H
+            rows.append((top_z - PANEL_H + back, 0.016, 1.0))
+        travelled += step
+    nz = len(rows) - 1
+
     verts, faces = [], []
-    for iz in range(nz + 1):
-        v = iz / nz
-        z = top_z - PANEL_H * v
+    for z, y_off, v in rows:
         for ix in range(nx + 1):
             u = ix / nx
             x = x_inner + (x_outer - x_inner) * u
-            verts.append((x, pleat_depth(u, v, pleats, phase0), z))
+            verts.append((x, pleat_depth(u, v, pleats, phase0) + y_off, z))
     for iz in range(nz):
         for ix in range(nx):
             a = iz * (nx + 1) + ix
@@ -210,6 +225,14 @@ def make_panel(name: str, side: int, args) -> bpy.types.Object:
     group = obj.vertex_groups.new(name="pin")
     for weight, row in PIN_ROWS:
         group.add([row * (nx + 1) + i for i in range(nx + 1)], weight, "REPLACE")
+
+    # 折り返した裾は曲げだけ硬くする。芯地を入れた裾の代わり。
+    hem_rows = [i for i, (_, y_off, _) in enumerate(rows) if y_off > 0.0]
+    hem_group = obj.vertex_groups.new(name="hem")
+    if hem_rows:
+        hem_group.add(
+            [r * (nx + 1) + i for r in hem_rows for i in range(nx + 1)], 1.0, "REPLACE"
+        )
 
     # 開いた状態をシェイプキーで作る。動かすのはピン留めした行だけで、
     # 残りはシミュレーションが引きずってくれる。
@@ -259,6 +282,9 @@ def make_panel(name: str, side: int, args) -> bpy.types.Object:
     s.air_damping = 2.6  # 速い動きで布が振り回されるのを抑える
     s.vertex_group_mass = "pin"
     s.pin_stiffness = 1.0
+    if hem_rows:
+        s.vertex_group_bending = "hem"
+        s.bending_stiffness_max = 9.0
     col = mod.collision_settings
     # 判定距離は辺長 (約 0.046 m) の 1/3 に取る。1/8 では折り返しが
     # 触れ合う前に貫通してしまい、計算時間だけ使って何も効かない。
@@ -297,7 +323,9 @@ def make_valance(args) -> bpy.types.Object:
             u = ix / nx
             x = -half + 2 * half * u
             frac = (u * VAL_SCALLOPS) % 1.0
-            bottom = base - VAL_DEPTH * math.sin(math.pi * frac)
+            # 素の sin だと谷の継ぎ目が尖って、布のスワッグではなく
+            # 三角の切り欠きに見える。指数を下げて懸垂線寄りに丸める。
+            bottom = base - VAL_DEPTH * math.sin(math.pi * frac) ** 0.72
             z = top + (bottom - top) * v
             y = VAL_Y + VAL_PLEAT_AMP * math.sin(2 * math.pi * VAL_PLEATS * u) * (
                 0.3 + 0.7 * v
@@ -435,15 +463,43 @@ def make_velvet(dim_x=PANEL_W, dim_z=PANEL_H, name="Velvet"):
     return mat
 
 
-def add_light(name, loc, rot, energy, color, size):
+def _aim(obj, target):
+    """オブジェクトを target の方へ向ける。"""
+    import mathutils
+
+    d = mathutils.Vector(target) - obj.location
+    obj.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
+
+
+def add_area(name, loc, target, energy, color, size):
     data = bpy.data.lights.new(name, "AREA")
     data.energy = energy
     data.color = color
     data.size = size
     obj = bpy.data.objects.new(name, data)
     obj.location = loc
-    obj.rotation_euler = rot
     bpy.context.collection.objects.link(obj)
+    _aim(obj, target)
+    return obj
+
+
+def add_spot(name, loc, target, energy, color, angle, blend=0.9, soft=0.6):
+    """スポット。面光源と違って光だまりと落ち込みができる。
+
+    舞台の幕は一様に照らされない。前方上からの地明かりで上が明るく、
+    足元はフットライトで下から舐められ、その間が落ちる。均一な面光源だけ
+    だと、この落差が出ないので書き割りに見える。
+    """
+    data = bpy.data.lights.new(name, "SPOT")
+    data.energy = energy
+    data.color = color
+    data.spot_size = math.radians(angle)
+    data.spot_blend = blend
+    data.shadow_soft_size = soft
+    obj = bpy.data.objects.new(name, data)
+    obj.location = loc
+    bpy.context.collection.objects.link(obj)
+    _aim(obj, target)
     return obj
 
 
@@ -461,6 +517,10 @@ def setup_scene(args):
     # なってしまい、あとから Resolve で彩度を戻すこともできない。
     scene.view_settings.view_transform = "Standard"
     scene.view_settings.look = "None"
+    # Standard は飛ぶ。光源を足すたびに赤チャンネルが飽和して、
+    # しわの陰影がまるごと潰れるので、露出でまとめて合わせる。
+    # 目安: 不透明部の中央値が (135, 24, 24) あたり、R の飽和が 0%。
+    scene.view_settings.exposure = -1.25
 
     # EEVEE だとしわの谷に遮蔽が出ず、折り重なった部分が沈まない。
     # ワールド が黒でフィルムも透明なので、スクリーン空間の反射も拾うものがない。
@@ -526,21 +586,30 @@ def setup_scene(args):
     scene.camera = cam
 
     # 前上方からの主光源
-    # しわに陰を付けるため、正面ではなく斜め上から当てる
-    add_light(
-        "Key", (-5.2, -6.0, 7.4), (math.radians(46), 0, math.radians(-38)),
+    # 主光源。斜め上から当てて、しわに陰を付ける。
+    # ここは明るさを測って決めた値。Standard のビュー変換では
+    # これ以上上げると赤チャンネルが飽和して階調が潰れる。
+    add_area(
+        "Key", (-5.2, -6.0, 7.4), (-0.6, 0.0, 2.6),
         2340, (1.00, 0.97, 0.95), 4.0,
     )
-    # 反対側からの弱い補助光
-    # 反対側からの弱い補助光。谷を完全に潰さない程度に
-    add_light(
-        "Fill", (5.6, -5.4, 3.2), (math.radians(80), 0, math.radians(52)),
+    add_area(
+        "Fill", (5.6, -5.4, 3.2), (0.8, 0.0, 2.2),
         630, (1.00, 0.90, 0.88), 5.0,
     )
-    # フットライト。足元から暖かく照らす
-    add_light(
-        "Foot", (0.0, -2.6, -1.2), (math.radians(-58), 0, 0),
+    add_area(
+        "Foot", (0.0, -2.6, -1.2), (0.0, 0.0, 1.6),
         836, (1.00, 0.44, 0.34), 8.0,
+    )
+    # 横から浅く舐めるスポット。ひだの肩でパイルが照る。
+    # 面光源だけだと velvet がただの赤い面になるので、これだけ足す。
+    add_spot(
+        "RakeL", (-7.8, -1.6, 3.0), (-0.3, 0.0, 2.4),
+        520, (1.00, 0.84, 0.80), 30, blend=0.75, soft=0.35,
+    )
+    add_spot(
+        "RakeR", (7.8, -1.6, 2.4), (0.3, 0.0, 2.0),
+        430, (1.00, 0.84, 0.80), 30, blend=0.75, soft=0.35,
     )
     return scene
 
