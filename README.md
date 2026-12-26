@@ -391,6 +391,10 @@ unzip -d /tmp/drfx "/Applications/DaVinci Resolve/DaVinci Resolve.app/Contents/R
 
 ここには以前「Resolve の Loader は EXR 前提で、PNG を渡すと落ちる」と書いていたが、誤診だった。落ちていたのは `Clip` を `Inputs` に書いていたため。正しい書き方は「ロゴアニメーション」の節にまとめてある。テンプレートから画像を読むことはできる。
 
+### 式に剰余（%）は使えない
+
+`a % b` と書くと式ごと無効になり、その入力は null になる。エラーは出ず、そのツールが働かなくなるだけ。Lua の `math` 名前空間は使えるので、`x/n - math.floor(x/n)` と自分で割る。拍の位相を出すときに踏んだ。
+
 ### ID コンボは FuID で書く
 
 `ApplyMode` や Background の `Type` のような ID コンボ／ID マルチボタンは `Input { Value = FuID { "Multiply" } }` の形。文字列をそのまま書くと入力が空になり、ツールがレンダーに失敗する。`engine.fuid()` を使う。

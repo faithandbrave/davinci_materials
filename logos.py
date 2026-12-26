@@ -1019,12 +1019,15 @@ def add_beat_pulse(t, src, *, ctrl="Ctrl", pos=(0, -340)):
     本編より目立ってしまう。拍の立ち上がりだけ速く、あとは緩やかに
     戻す形にすると、叩いた感じが出る。
     """
-    # 1 拍あたりの秒数 → フレーム数。24fps 前提ではなく尺から取る
+    # 1 拍あたりのフレーム数
     beat = f"(60/{ctrl}.BPM*24)"
-    # 拍の中での位置（0〜1）
-    ph = f"(((time-comp.RenderStart-{ctrl}.BeatOffset)%{beat})/{beat})"
+    # 拍の中での位置（0〜1）。
+    # 剰余に % は使えない（式ごと無効になって入力が null になる）。
+    # Lua の math 名前空間は使えるので、math.floor で自前に割る。
+    el = f"(time-comp.RenderStart-{ctrl}.BeatOffset)"
+    ph = f"(({el}/{beat})-math.floor({el}/{beat}))"
     # 立ち上がり 12% で 1 まで上がり、残りで戻る
-    env = (f"iif({ph}<0.12,{ph}/0.12,max(0,1-({ph}-0.12)/0.88)^1.8)")
+    env = f"iif({ph}<0.12,{ph}/0.12,max(0,1-({ph}-0.12)/0.88)^1.8)"
     t.tool(
         "BeatXf",
         "Transform",
