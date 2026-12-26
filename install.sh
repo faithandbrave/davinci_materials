@@ -1,7 +1,7 @@
 #!/bin/bash
 # この素材一式を、この Mac の DaVinci Resolve に入れる。
 #
-#   ./install.sh              # フォントを確認してテンプレートを入れる
+#   ./install.sh              # テンプレートを入れる（フォントの確認付き）
 #   ./install.sh --check      # 何も書かずに、入るかどうかだけ見る
 #   ./install.sh --drfx       # 配布用の .drfx も作る
 #
@@ -31,11 +31,11 @@ if [ ! -d "/Applications/DaVinci Resolve/DaVinci Resolve.app" ]; then
 fi
 echo "  DaVinci Resolve: あり"
 if pgrep -f "MacOS/Resolve" >/dev/null; then
-  echo "  起動中です。入れ終えたらフォント一覧の更新のために再起動してください"
+  echo "  起動中です。入れ終えたら Resolve を再起動してください"
 fi
 
 echo
-echo "== 2. フォント"
+echo "== 2. フォント（すべて macOS 標準なので、通常は何もしなくてよい）"
 if [ "$CHECK" -eq 1 ]; then
   ./tools/install_fonts.sh --check || true
 else

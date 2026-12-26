@@ -115,7 +115,7 @@ SNS 向けの縦型でもそのまま使える。シェイプ座標はフレー�
 
 | 段 | コマンド | 内容 |
 |---|---|---|
-| 1 | `tools/install_fonts.sh` | Snell Roundhand と Playfair Display を確認し、足りなければ入れる |
+| 1 | `tools/install_fonts.sh` | Didot・Snell Roundhand・ヒラギノ明朝を確認する。どれも macOS 標準なので通常は何もしない |
 | 2 | `python3 build.py` | `.setting` を生成して Resolve のテンプレート置き場へ直接書く |
 | 3 | `python3 tools/make_drfx.py` | 配布用の `.drfx` を作る（人に渡すときだけ） |
 

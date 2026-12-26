@@ -1,12 +1,16 @@
 #!/bin/bash
-# テンプレートが使うフォントを確認して、足りないものを入れる。
+# テンプレートが使うフォントを確認する。
 #
-#   tools/install_fonts.sh          # 確認して、足りなければ入れる
-#   tools/install_fonts.sh --check  # 確認するだけ。何も入れない
+#   tools/install_fonts.sh            # 確認する
+#   tools/install_fonts.sh --check    # 同じ（何も入れない）
+#   tools/install_fonts.sh --playfair # Playfair Display を追加で入れる
 #
-# Playfair Display は Google Fonts (SIL Open Font License 1.1) から取ってきて
-# ~/Library/Fonts に置く。Snell Roundhand は macOS に標準で入っているもので、
-# 配布物がないため、無い場合は Font Book から戻してもらう。
+# テンプレートが使うのは Didot・Snell Roundhand・ヒラギノ明朝で、どれも
+# macOS に標準で入っている。つまり通常は何も入れなくてよい。
+#
+# Playfair Display は既定では使わないが、Didot より現代的な印象にしたい
+# 人向けに入れられるようにしてある。Google Fonts（SIL Open Font License
+# 1.1）から取ってきて ~/Library/Fonts に置く。
 
 set -euo pipefail
 
@@ -48,32 +52,27 @@ report() {
   return 1
 }
 
-echo "必要なフォントを確認します"
-SNELL_OK=0
-PLAYFAIR_OK=0
-report "Snell Roundhand" && SNELL_OK=1 || true
-report "Playfair Display" && PLAYFAIR_OK=1 || true
+echo "テンプレートが使うフォントを確認します（すべて macOS 標準）"
+MISSING=0
+report "Didot" || MISSING=1
+report "Snell Roundhand" || MISSING=1
+report "Hiragino Mincho" || MISSING=1
 
-if [ "$SNELL_OK" -eq 0 ]; then
+if [ "$MISSING" -eq 1 ]; then
   cat <<'MSG'
 
-Snell Roundhand が見つかりません。macOS に標準で入っている書体で、配布物が
+見つからないものがあります。どれも macOS に標準で入っている書体で、配布物が
 ないため自動では入れられません。Font Book を開いて「ファイル > 標準フォントを
-復元」を実行してください。別の筆記体を使う場合は、テンプレートの Inspector の
-Script Font を変えれば済みます。
+復元」を実行してください。別の書体を使う場合は、テンプレートの Inspector の
+Font を変えれば済みます。
 MSG
+else
+  echo
+  echo "すべて揃っています。追加で入れるものはありません"
 fi
 
-if [ "$PLAYFAIR_OK" -eq 1 ]; then
-  echo
-  echo "足りないものはありません"
+if [ "$CHECK_ONLY" -eq 1 ] || [ "${1:-}" != "--playfair" ]; then
   exit 0
-fi
-
-if [ "$CHECK_ONLY" -eq 1 ]; then
-  echo
-  echo "Playfair Display が未インストールです（--check のため何もしません）"
-  exit 1
 fi
 
 echo
