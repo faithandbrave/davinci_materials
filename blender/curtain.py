@@ -117,28 +117,26 @@ VAL_PLEAT_AMP = 0.115
 VAL_Y = -0.46  # 幕より手前に出す（カメラは -Y 側）
 VAL_MARGIN = 0.40  # 左右に広げる量
 
-#: 開き方の抑揚。(フレーム, シェイプキーの値, ハンドル)。
+#: 開き方。(フレーム, シェイプキーの値, ハンドル)。
 #: 正規化した進行で書くと、頭と尻の死んだ時間が見えなくなるのでフレームで書く。
-#: 値 0.165 を下回る区間は画面上まったく変化しないので、溜めのあとは
-#: いきなりそこへ飛ばす。そうしないと冒頭 1 秒以上が静止画になる。
+#:
+#: 溜めてから一気に開き、行き過ぎて戻る——というアニメ的な付け方も試したが、
+#: 重いベロアでやると布が振り回されて、ばらけたように見えてしまう。
+#: エレガントに見せるには、静かに動き出して一定の速さで滑り、長くかけて
+#: 止まるほうがよい。行き過ぎも跳ね返りも入れない。
 OPEN_KEYS = (
     (1, 0.000, "AUTO_CLAMPED"),
-    (6, 0.000, "AUTO_CLAMPED"),
-    (11, -0.060, "AUTO_CLAMPED"),  # 溜め。いったん内へ引き締める
-    # 画面が動き出すのはシェイプキー 0.3 付近から。そこまでを長く取ると
-    # 冒頭が静止画になるので、溜めの直後に一気に飛ばす。
-    (17, 0.300, "VECTOR"),
-    (26, 0.470, "VECTOR"),
-    (36, 0.730, "VECTOR"),  # 加速
-    (47, 0.960, "VECTOR"),
-    (55, 1.050, "AUTO_CLAMPED"),  # 行き過ぎ。大きくすると布が振り回される
-    (65, 0.978, "AUTO_CLAMPED"),  # 戻り
-    (75, 1.006, "AUTO_CLAMPED"),  # 小さく二度目
-    (88, 1.000, "AUTO_CLAMPED"),  # 収まり
+    (12, 0.000, "AUTO_CLAMPED"),
+    (24, 0.140, "AUTO_CLAMPED"),  # 静かに動き出す
+    (40, 0.420, "AUTO_CLAMPED"),
+    (58, 0.720, "AUTO_CLAMPED"),  # 一定の速さで滑らせる
+    (76, 0.910, "AUTO_CLAMPED"),
+    (94, 0.985, "AUTO_CLAMPED"),  # 長くかけて止まる
+    (112, 1.000, "AUTO_CLAMPED"),
 )
 #: 右の幕は少し遅れて、締まりもわずかに緩い。完全に同時だと機械に見える。
-SIDE_DELAY = {-1: 0, 1: 3}
-SIDE_GAIN = {-1: 1.0, 1: 0.97}
+SIDE_DELAY = {-1: 0, 1: 2}
+SIDE_GAIN = {-1: 1.0, 1: 0.985}
 
 
 
@@ -343,8 +341,8 @@ def make_panel(name: str, side: int, args) -> bpy.types.Object:
     s.tension_stiffness = 40.0
     s.compression_stiffness = 3.0
     s.shear_stiffness = 5.0
-    s.bending_stiffness = 1.5  # 低すぎると裾が巻き上がって旗のように暴れる
-    s.air_damping = 2.6  # 速い動きで布が振り回されるのを抑える
+    s.bending_stiffness = 3.2  # 低いと裾が巻き上がって旗のように暴れる
+    s.air_damping = 4.2  # 高くして、布が塊として動くようにする
     s.vertex_group_mass = "pin"
     s.pin_stiffness = 1.0
     if hem_rows:
@@ -377,9 +375,10 @@ def make_gold() -> bpy.types.Material:
     nt = mat.node_tree
     bsdf = next(n for n in nt.nodes if n.bl_idname == "ShaderNodeBsdfPrincipled")
     S = {x.identifier: x for x in bsdf.inputs}
-    S["Base Color"].default_value = (0.95, 0.70, 0.28, 1.0)
+    # 明るい金は中央に置く映像より目立ってしまう。古美金まで落とす。
+    S["Base Color"].default_value = (0.40, 0.28, 0.12, 1.0)
     S["Metallic"].default_value = 1.0
-    S["Roughness"].default_value = 0.28
+    S["Roughness"].default_value = 0.52  # 艶を抑える
     if "Anisotropic" in S:
         S["Anisotropic"].default_value = 0.55
     return mat
@@ -394,7 +393,7 @@ def valance_hem(u: float, half: float, base: float):
     return x, y, z
 
 
-def make_fringe(valance, args, cords=900, length=0.235):
+def make_fringe(valance, args, cords=900, length=0.125):
     """飾り幕の裾に下がる金のブリオンフリンジ。
 
     劇場の緞帳で、誰が見ても高級だと分かる唯一の記号がこれ。全フレームに
@@ -408,7 +407,7 @@ def make_fringe(valance, args, cords=900, length=0.235):
     rnd = random.Random(4517)
 
     verts, faces = [], []
-    radius = 0.0082
+    radius = 0.0055
     for i in range(cords):
         u = (i + 0.5) / cords
         x, y, z = valance_hem(u, half, base)
@@ -446,7 +445,7 @@ def make_fringe(valance, args, cords=900, length=0.235):
     return obj
 
 
-def make_tassels(valance, args, length=0.40):
+def make_tassels(valance, args, length=0.20):
     """波形の谷ごとに下がる房飾り。
 
     谷の継ぎ目は sin の折り返しで微分が不連続になり、どうしても角が出る。
@@ -461,7 +460,7 @@ def make_tassels(valance, args, length=0.40):
         u = s_i / VAL_SCALLOPS
         u = min(max(u, 0.002), 0.998)
         x, y, z = valance_hem(u, half, base)
-        head_r, head_h = 0.058, 0.095
+        head_r, head_h = 0.030, 0.050
         n0 = len(verts)
         # 房の頭。潰した球の代わりに、輪を 3 段積む
         rings = ((0.55, 0.0), (1.0, -head_h * 0.45), (0.42, -head_h))
