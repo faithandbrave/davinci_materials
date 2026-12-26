@@ -33,7 +33,7 @@ import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from render_previews import JOBS, connect  # noqa: E402
+from render_previews import JOBS, connect, open_work_project  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CATEGORY = "Elegant Dance"
@@ -215,10 +215,14 @@ def main():
 
         if not args.no_thumbs:
             app = connect()
-            proj = app.GetProjectManager().GetCurrentProject()
+            proj = open_work_project(app)
             work = tempfile.mkdtemp(prefix="thumb-")
             try:
                 for name, folder in items:
+                    # 撮影前に名前を出す。Resolve が落ちたとき、
+                    # どのテンプレートで落ちたかはログの最後の行でしか
+                    # 分からない。撮影後に出していると特定できない。
+                    print(f"  撮影中: {name}", flush=True)
                     for f in glob.glob(os.path.join(work, "*.png")):
                         os.remove(f)
                     png = grab_thumb(proj, name, THUMB_MOTIF.get(name), work,

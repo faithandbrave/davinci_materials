@@ -109,6 +109,39 @@ def connect():
     return app
 
 
+#: 作業用プロジェクトの名前。
+WORK_PROJECT = "Material Build Scratch"
+
+
+def open_work_project(app):
+    """書き出し用の使い捨てプロジェクトを開く。
+
+    ひとつのプロジェクトを使い続けると、テンプレートを何百回も
+    差し替えるうちに壊れることがある。実際に「Elegant Dance Titles」が
+    壊れ、開いた瞬間に Resolve が落ちるようになった。LoadProject は
+    成功を返すのに GetName() が None になる。
+
+    使い捨てにしておけば、壊れても作り直せばよい。
+    """
+    pm = app.GetProjectManager()
+    proj = pm.GetCurrentProject()
+    if proj is not None and proj.GetName() == WORK_PROJECT:
+        return proj
+    # 残っていれば消してから作り直す
+    try:
+        pm.DeleteProject(WORK_PROJECT)
+    except Exception:
+        pass
+    proj = pm.CreateProject(WORK_PROJECT)
+    if proj is None:
+        # 消せなかったときは開くだけ試す
+        pm.LoadProject(WORK_PROJECT)
+        proj = pm.GetCurrentProject()
+    if proj is None or proj.GetName() is None:
+        sys.exit("作業用プロジェクトを用意できない。")
+    return proj
+
+
 def render_one(app, proj, template, motif, name, outdir, timeout=900):
     mp = proj.GetMediaPool()
     for i in range(proj.GetTimelineCount(), 0, -1):
@@ -210,7 +243,7 @@ def main():
     os.makedirs(outdir, exist_ok=True)
 
     app = connect()
-    proj = app.GetProjectManager().GetCurrentProject()
+    proj = open_work_project(app)
     print(f"プロジェクト: {proj.GetName()}")
     print(f"{len(jobs)} 本を書き出す -> {outdir}\n")
 

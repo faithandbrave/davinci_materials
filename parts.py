@@ -84,6 +84,8 @@ SOFT_GOLD = (0.847, 0.733, 0.502)
 #: ElementShape4 は 1（文字の形に沿う）。既定の 0 は矩形なので、
 #: 省くと文字の後ろに黒い箱が出る。実写に重ねて初めて気づいた。
 #: Softness4 はぼかしの有無の切り替えで、量は SoftnessX4 / SoftnessY4。
+_SHADOW_OFF = __import__("os").environ.get("NO_TEXT_SHADOW") == "1"
+
 TEXT_SHADOW = {
     "Enabled4": 1,
     "ElementShape4": 1,
@@ -99,6 +101,8 @@ TEXT_SHADOW = {
 
 
 def text_shadow(scale: float = 1.0, spread: float = 1.0) -> dict:
+    if _SHADOW_OFF:
+        return {}
     """Text+ の Inputs に混ぜる影の指定を返す。
 
     scale は影の濃さ、spread はぼかしの広がり。
