@@ -1156,11 +1156,16 @@ def logo_disco():
     disc = add_disc(t)
     leak = add_light_leak(t)
     # 光漏れは薄く。前に出すほど画面を覆ってしまう。
+    #
+    # 素のロゴを最前面に置くと、せっかくのネオンが背後に隠れて
+    # ただの白いロゴに見える。参考映像（hustle_tussle_logo_movie3.mp4）と
+    # 並べて気づいた。向こうはロゴそのものがネオン管として光っている。
+    # 素のロゴは形を保つために薄く残すだけにして、ネオンを主役にする。
     body = stack_street(t, [
         (disc, "1"),
         (leak, "Ctrl.Leak*0.20", "Screen"),
+        (xf, "0.35"),
         (neon, "1", "Screen"),
-        (xf, "1"),
     ])
     pushed = add_push(t, body)
     out = add_grain(t, pushed)

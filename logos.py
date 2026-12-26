@@ -61,8 +61,12 @@ PLACEHOLDER = "setting:/Images/logo_placeholder.png"
 #: ネオンの既定色。70 年代ディスコの暖かいオレンジ。
 NEON_WARM = (1.0, 0.56, 0.18)
 #: 背後の円盤の色。紫からマゼンタへ。
-DISC_INNER = (0.34, 0.09, 0.42)
-DISC_OUTER = (0.09, 0.02, 0.14)
+#: 円盤の色。参考映像（hustle_tussle_logo_movie3.mp4）と並べたら
+#: 自作のほうが明らかに弱かった。向こうは紫〜ピンクが濃く飽和して
+#: 画面を支配している。淡いままだと発表会の場で負ける。
+DISC_INNER = (0.52, 0.13, 0.60)
+DISC_MID = (0.42, 0.10, 0.34)
+DISC_OUTER = (0.12, 0.03, 0.18)
 
 
 def logo_clip(filename=PLACEHOLDER, fmt="PNGFormat"):
@@ -983,6 +987,7 @@ def add_light_leak(t, *, ctrl="Ctrl", pos=(-900, 460)):
 def add_disc(t, *, ctrl="Ctrl", pos=(-900, 620)):
     """ロゴの背後に置く、紫の円盤。レコード盤を思わせる地。"""
     ir, ig, ib = DISC_INNER
+    mr, mg, mb = DISC_MID
     orr, og, ob = DISC_OUTER
     t.tool(
         "Disc",
@@ -993,17 +998,24 @@ def add_disc(t, *, ctrl="Ctrl", pos=(-900, 620)):
             "Type": I(fuid("Gradient")),
             "GradientType": I(fuid("Radial")),
             "Start": I(expr=f"Point(0.5, 0.5)"),
-            "End": I(expr=f"Point(0.5+0.19*{ctrl}.DiscSize, 0.5)"),
+            # 半径。16:9 では画面の半分の高さが 0.281 にあたるので、
+            # 盤全体を画面に収めるにはこれを超えられない。0.34 にしたら
+            # 上下がはみ出して「盤」に見えなくなった
+            "End": I(expr=f"Point(0.5+0.26*{ctrl}.DiscSize, 0.5)"),
             "Gradient": I(
                 Raw(
                     "Gradient {\n"
                     "\t\t\t\t\t\t\t\tColors = {\n"
                     "\t\t\t\t\t\t\t\t\t[0] = { %.3f, %.3f, %.3f, 1 },\n"
-                    "\t\t\t\t\t\t\t\t\t[0.82] = { %.3f, %.3f, %.3f, 1 },\n"
-                    "\t\t\t\t\t\t\t\t\t[0.97] = { %.3f, %.3f, %.3f, 1 },\n"
+                    "\t\t\t\t\t\t\t\t\t[0.70] = { %.3f, %.3f, %.3f, 1 },\n"
+                    # 0.93 から 0.96 で一気に落として縁を立てる。
+                    # なだらかだと「盤」ではなく光の玉に見える
+                    "\t\t\t\t\t\t\t\t\t[0.93] = { %.3f, %.3f, %.3f, 1 },\n"
+                    "\t\t\t\t\t\t\t\t\t[0.96] = { %.3f, %.3f, %.3f, 1 },\n"
                     "\t\t\t\t\t\t\t\t\t[1] = { 0, 0, 0, 0 }\n"
                     "\t\t\t\t\t\t\t\t}\n"
-                    "\t\t\t\t\t\t\t}" % (ir, ig, ib, orr, og, ob, orr, og, ob)
+                    "\t\t\t\t\t\t\t}" % (ir, ig, ib, mr, mg, mb,
+                                               orr, og, ob, orr, og, ob)
                 )
             ),
         },
