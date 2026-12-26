@@ -452,60 +452,201 @@ def add_sprig(
     return merged
 
 
+def place_shape(
+    t,
+    name,
+    src,
+    *,
+    ctrl="Ctrl",
+    x=0.0,
+    y=0.5,
+    x_expr=None,
+    rot=0,
+    scale_expr=None,
+    pos=(0, 0),
+):
+    """シェイプツリーを frame 正規化の位置へ置く sTransform。
+
+    x は中央からの左右方向の差分（frame 幅基準）、y は frame 正規化の縦位置。
+    """
+    scale = scale_expr if scale_expr is not None else f"{ctrl}.OrnScale"
+    inputs = {
+        "Input": I(op=src),
+        "XOffset": I(expr=x_expr) if x_expr else I(x),
+        "YOffset": I(fy(y - 0.5)),
+        "XSize": I(expr=scale),
+        "YSize": I(expr=scale),
+    }
+    if rot:
+        inputs["ZRotation"] = I(rot)
+    t.tool(name, "sTransform", inputs, pos=pos)
+    return name
+
+
+def render_shapes(t, srcs, *, name="OrnRender", merge="OrnShapes", pos=(-40, 150)):
+    """複数のシェイプツリーをまとめて 1 枚の画像にする。"""
+    if len(srcs) == 1:
+        src = srcs[0]
+    else:
+        t.tool(
+            merge,
+            "sMerge",
+            {f"Input{i}": I(op=s) for i, s in enumerate(srcs, start=1)},
+            pos=pos,
+        )
+        src = merge
+    t.tool(
+        name,
+        "sRender",
+        {"Input": I(op=src), **generator_image_tab()},
+        pos=(pos[0] + 110, pos[1]),
+    )
+    return name
+
+
 def add_laurel_pair(t, *, ctrl="Ctrl", stage=2, y=0.468, pos=(-760, 150), **kw):
     """小枝を左右対称に 2 つ置いて 1 枚の画像にする。sRender の名前を返す。"""
     sprig = add_sprig(t, "Sprig", ctrl=ctrl, stage=stage, pos=pos, **kw)
-    dy = fy(y - 0.5)
     x = pos[0] + 660
+    place_shape(t, "SprigR", sprig, ctrl=ctrl, x_expr=f"{ctrl}.OrnSpread", y=y,
+                pos=(x, pos[1] - 45))
+    place_shape(t, "SprigL", sprig, ctrl=ctrl, x_expr=f"-{ctrl}.OrnSpread", y=y,
+                rot=180, pos=(x, pos[1] + 45))
+    return render_shapes(t, ["SprigL", "SprigR"], pos=(x + 110, pos[1]))
 
+
+def add_rule(
+    t,
+    name,
+    *,
+    ctrl="Ctrl",
+    stage=2,
+    delay=0.0,
+    length=0.16,
+    width=0.0009,
+    pos=(-760, 260),
+):
+    """左端 (0,0) から +X へ伸びる細い罫線。描き出しアニメーション付き。"""
+    pts = [{"X": 0.0, "Y": 0.0, "Linear": True}, {"X": length, "Y": 0.0, "Linear": True}]
+    sp = shape_polyline(t, name, pts)
+    g = f"{ctrl}.A{stage}*{ctrl}.B{stage}"
+    write = g if delay <= 0 else f"min(1,max(0,({g}-{delay:.4f})/{1 - delay:.4f}))"
     t.tool(
-        "SprigR",
-        "sTransform",
+        name,
+        "sPolygon",
         {
-            "Input": I(op=sprig),
-            "XOffset": I(expr=f"{ctrl}.OrnSpread"),
-            "YOffset": I(dy),
-            "XSize": I(expr=f"{ctrl}.OrnScale"),
-            "YSize": I(expr=f"{ctrl}.OrnScale"),
+            "Polyline": I(op=sp, src="Value"),
+            "Solid": I(0),
+            "BorderWidth": I(width),
+            "CapStyle": I(0),
+            "WriteLength": I(expr=write),
+            **_shape_style(ctrl),
         },
-        pos=(x, pos[1] - 45),
+        pos=pos,
+        DrawMode="ModifyOnly",
     )
+    return name
+
+
+def arc_points(radius, deg_from, deg_to, segments=28):
+    """原点中心の円弧を、直線セグメントの開いたポリラインで近似する。"""
+    pts = []
+    for i in range(segments + 1):
+        a = math.radians(deg_from + (deg_to - deg_from) * i / segments)
+        pts.append(
+            {"X": radius * math.cos(a), "Y": radius * math.sin(a), "Linear": True}
+        )
+    return pts
+
+
+def add_wreath(
+    t,
+    name="Wreath",
+    *,
+    ctrl="Ctrl",
+    stage=2,
+    radius=0.162,
+    leaves=22,
+    arc=162.0,
+    leaf_len=0.040,
+    leaf_wid=0.0125,
+    tilt=32.0,
+    taper=0.42,
+    stem_width=0.0008,
+    pos=(-900, 150),
+):
+    """円周に沿って葉を並べた月桂冠。左右 1 対の弧でできている。
+
+    下（6 時の位置）から上へ向かって、茎が描かれながら葉が順に開く。
+    """
+    shapes = []
+    for side, sign in (("L", -1), ("R", 1)):
+        stem = f"{name}Stem{side}"
+        sp = shape_polyline(t, stem, arc_points(radius, 270, 270 + sign * arc))
+        t.tool(
+            stem,
+            "sPolygon",
+            {
+                "Polyline": I(op=sp, src="Value"),
+                "Solid": I(0),
+                "BorderWidth": I(stem_width),
+                "CapStyle": I(1),
+                "WriteLength": I(expr=f"{ctrl}.A{stage}*{ctrl}.B{stage}"),
+                **_shape_style(ctrl),
+            },
+            pos=(pos[0], pos[1] + 90 * sign),
+            DrawMode="ModifyOnly",
+        )
+        shapes.append(stem)
+
+        for i in range(leaves):
+            u = i / (leaves - 1)
+            # 真下 (270 度) から弧の分だけ上に向かって回る
+            deg = 270 + sign * arc * u
+            a = math.radians(deg)
+            px, py = radius * math.cos(a), radius * math.sin(a)
+            # 接線方向から外へ少し倒す。葉先が進行方向を向く
+            lean = deg + 90 * sign + sign * tilt
+            scale = 1.0 - taper * u
+            leaf = f"{name}{side}{i}"
+            lp = shape_polyline(
+                t,
+                leaf,
+                leaf_points(leaf_len * scale, leaf_wid * scale, lean, origin=(px, py)),
+                closed=True,
+            )
+            t.tool(
+                leaf,
+                "sPolygon",
+                {
+                    "Polyline": I(op=lp, src="Value"),
+                    "Solid": I(1),
+                    "Opacity": I(expr=_staged_opacity(ctrl, stage, 0.06 + 0.82 * u)),
+                    **_shape_style(ctrl),
+                },
+                pos=(pos[0] + 45 * i, pos[1] + 45 * sign),
+                DrawMode="ModifyOnly",
+            )
+            shapes.append(leaf)
+
+    merged = f"{name}Shapes"
     t.tool(
-        "SprigL",
-        "sTransform",
-        {
-            "Input": I(op=sprig),
-            "XOffset": I(expr=f"-{ctrl}.OrnSpread"),
-            "YOffset": I(dy),
-            "ZRotation": I(180),
-            "XSize": I(expr=f"{ctrl}.OrnScale"),
-            "YSize": I(expr=f"{ctrl}.OrnScale"),
-        },
-        pos=(x, pos[1] + 45),
-    )
-    t.tool(
-        "OrnShapes",
+        merged,
         "sMerge",
-        {"Input1": I(op="SprigL"), "Input2": I(op="SprigR")},
-        pos=(x + 110, pos[1]),
+        {f"Input{i}": I(op=s) for i, s in enumerate(shapes, start=1)},
+        pos=(pos[0] + 45 * (leaves + 2), pos[1]),
     )
-    t.tool(
-        "OrnRender",
-        "sRender",
-        {"Input": I(op="OrnShapes"), **generator_image_tab()},
-        pos=(x + 220, pos[1]),
-    )
-    return "OrnRender"
+    return merged
 
 
-def ornament_controls(color=SOFT_GOLD, spread=0.235):
+def ornament_controls(color=SOFT_GOLD, spread=0.235, scale=1.0):
     """装飾まわりの UserControl と初期値。"""
     r, g, b = color
     controls = Ordered(
         {
             "OrnOpacity": uc_slider_clamped("Ornament Opacity", 1, 0, 1),
             "OrnSpread": uc_slider("Ornament Spread", spread, 0, 1),
-            "OrnScale": uc_slider("Ornament Scale", 1, 0, 3),
+            "OrnScale": uc_slider("Ornament Scale", scale, 0, 3),
             "OrnRed": uc_slider_clamped("Ornament Color", r, 0, 1),
             "OrnGreen": uc_slider_clamped("", g, 0, 1),
             "OrnBlue": uc_slider_clamped("", b, 0, 1),
@@ -514,7 +655,7 @@ def ornament_controls(color=SOFT_GOLD, spread=0.235):
     inputs = {
         "OrnOpacity": I(1),
         "OrnSpread": I(spread),
-        "OrnScale": I(1),
+        "OrnScale": I(scale),
         "OrnRed": I(r),
         "OrnGreen": I(g),
         "OrnBlue": I(b),
