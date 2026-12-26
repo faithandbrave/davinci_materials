@@ -667,16 +667,26 @@ def ornament_controls(color=SOFT_GOLD, spread=0.235, scale=1.0):
 # ------------------------------------------------------------ 合成と出口
 
 
-def add_canvas(t, name="Canvas", pos=(-440, -60)):
+def add_canvas(t, name="Canvas", *, color=None, alpha=0, pos=(-440, -60)):
+    """いちばん下の面。既定は透明で、下のクリップがそのまま見える。
+
+    color に式か数値の (R, G, B) を渡し、alpha を上げると背景を塗りつぶせる。
+    """
+
+    def v(x):
+        return I(expr=x) if isinstance(x, str) else I(x)
+
+    r, g, b = color if color else (0, 0, 0)
     t.tool(
         name,
         "Background",
         {
+            **generator_image_tab(),
             "GlobalOut": I(20000),
-            "Width": I(1920),
-            "Height": I(1080),
-            "UseFrameFormatSettings": I(1),
-            "TopLeftAlpha": I(0),
+            "TopLeftRed": v(r),
+            "TopLeftGreen": v(g),
+            "TopLeftBlue": v(b),
+            "TopLeftAlpha": v(alpha),
         },
         pos=pos,
     )
@@ -706,80 +716,216 @@ def stack(t, layers, *, start="Canvas", prefix="Mrg", pos=(60, 0)):
 # ------------------------------------------------------------ 赤い幕
 
 
-def add_velvet(t, name="Velvet", *, ctrl="Ctrl", pos=(-900, -200)):
-    """ビロードの縦じわ。FastNoise を縦に強く引き伸ばして作る。"""
+def _solid(t, name, rgb_expr, *, alpha=1.0, pos=(0, 0)):
+    """単色の Background。rgb_expr は (R, G, B) の式または数値。"""
+    r, g, b = rgb_expr
+    def v(x):
+        return I(expr=x) if isinstance(x, str) else I(x)
     t.tool(
         name,
-        "FastNoise",
-        {
-            **generator_image_tab(),
-            "GlobalOut": I(20000),
-            "LockXY": I(0),
-            "XScale": I(expr=f"{ctrl}.FoldScale"),
-            "YScale": I(0.25),
-            "Detail": I(2.5),
-            "Contrast": I(1.35),
-            "Brightness": I(0.05),
-            "Type": I(0),
-            "Color1Red": I(expr=f"{ctrl}.CurtainRed*0.16"),
-            "Color1Green": I(expr=f"{ctrl}.CurtainGreen*0.16"),
-            "Color1Blue": I(expr=f"{ctrl}.CurtainBlue*0.16"),
-            "Color1Alpha": I(1),
-            "Color2Red": I(expr=f"{ctrl}.CurtainRed"),
-            "Color2Green": I(expr=f"{ctrl}.CurtainGreen"),
-            "Color2Blue": I(expr=f"{ctrl}.CurtainBlue"),
-            "Color2Alpha": I(1),
-        },
-        pos=pos,
-    )
-    # 下にいくほど暗くして、布の奥行きを出す
-    shade = f"{name}Shade"
-    t.tool(
-        shade,
         "Background",
         {
             **generator_image_tab(),
             "GlobalOut": I(20000),
-            "Type": I(fuid("Vertical")),
-            "TopLeftRed": I(1.0),
-            "TopLeftGreen": I(1.0),
-            "TopLeftBlue": I(1.0),
-            "TopLeftAlpha": I(1),
-            "BottomLeftRed": I(0.42),
-            "BottomLeftGreen": I(0.36),
-            "BottomLeftBlue": I(0.36),
-            "BottomLeftAlpha": I(1),
+            "TopLeftRed": v(r),
+            "TopLeftGreen": v(g),
+            "TopLeftBlue": v(b),
+            "TopLeftAlpha": v(alpha),
         },
-        pos=(pos[0], pos[1] + 50),
+        pos=pos,
     )
-    out = f"{name}Lit"
+    return name
+
+
+def add_velvet(t, name="Velvet", *, ctrl="Ctrl", pos=(-1500, -260)):
+    """劇場のビロード幕の布地。
+
+    縦じわを大小 2 枚のノイズで作り、その明るさで「影の赤」と「照りの赤」を
+    混ぜる。1 枚のノイズを 2 色に割り当てるだけだと、布というより縞模様に
+    見えてしまう。そのうえで上を暗く、足元を暖かく、合わせ目を暗く落とす。
+    """
+    x, y = pos
+    grey = {
+        "Color1Red": I(0), "Color1Green": I(0), "Color1Blue": I(0),
+        "Color1Alpha": I(1),
+        "Color2Red": I(1), "Color2Green": I(1), "Color2Blue": I(1),
+        "Color2Alpha": I(1),
+    }
+
+    broad = f"{name}FoldBroad"
+    t.tool(
+        broad,
+        "FastNoise",
+        {
+            **generator_image_tab(), "GlobalOut": I(20000),
+            "LockXY": I(0),
+            "XScale": I(expr=f"{ctrl}.FoldScale"),
+            "YScale": I(0.07),
+            "Detail": I(1.0),
+            "Contrast": I(2.10),
+            "Brightness": I(0.02),
+            "Type": I(0),
+            **grey,
+        },
+        pos=(x, y),
+    )
+    fine = f"{name}FoldFine"
+    t.tool(
+        fine,
+        "FastNoise",
+        {
+            **generator_image_tab(), "GlobalOut": I(20000),
+            "LockXY": I(0),
+            "XScale": I(expr=f"{ctrl}.FoldScale*4.2"),
+            "YScale": I(0.85),
+            "Detail": I(3.0),
+            "Contrast": I(0.75),
+            "Brightness": I(0.10),
+            "Type": I(0),
+            **grey,
+        },
+        pos=(x, y + 60),
+    )
+    folds = f"{name}Folds"
+    t.tool(
+        folds,
+        "Merge",
+        {
+            "Background": I(op=broad),
+            "Foreground": I(op=fine),
+            "ApplyMode": I(fuid("Overlay")),
+            "Blend": I(0.22),
+        },
+        pos=(x + 120, y + 30),
+    )
+
+    dark = _solid(
+        t, f"{name}Dark",
+        (f"{ctrl}.CurtainRed*0.15", f"{ctrl}.CurtainGreen*0.15",
+         f"{ctrl}.CurtainBlue*0.15"),
+        pos=(x, y + 120),
+    )
+    lite = _solid(
+        t, f"{name}Lite",
+        (f"min(1,{ctrl}.CurtainRed*1.25)", f"min(1,{ctrl}.CurtainGreen*1.25+0.03)",
+         f"min(1,{ctrl}.CurtainBlue*1.25+0.03)"),
+        pos=(x, y + 180),
+    )
+    # しわの明るさ (輝度) で 2 色を混ぜる
+    cloth = f"{name}Cloth"
+    t.tool(
+        cloth,
+        "Merge",
+        {
+            "Background": I(op=dark),
+            "Foreground": I(op=lite),
+            "EffectMask": I(op=folds),
+            "MaskChannel": I(5),
+        },
+        pos=(x + 240, y + 60),
+    )
+
+    # 上を暗く、下を明るく。舞台の幕は足元から照らされる
+    vgrad = f"{name}VGrad"
+    t.tool(
+        vgrad,
+        "Background",
+        {
+            **generator_image_tab(), "GlobalOut": I(20000),
+            "Type": I(fuid("Vertical")),
+            "TopLeftRed": I(0.60), "TopLeftGreen": I(0.56),
+            "TopLeftBlue": I(0.56), "TopLeftAlpha": I(1),
+            "BottomLeftRed": I(1.0), "BottomLeftGreen": I(0.98),
+            "BottomLeftBlue": I(0.96), "BottomLeftAlpha": I(1),
+        },
+        pos=(x + 240, y + 120),
+    )
+    lit = f"{name}Lit"
+    t.tool(
+        lit,
+        "Merge",
+        {
+            "Background": I(op=cloth),
+            "Foreground": I(op=vgrad),
+            "ApplyMode": I(fuid("Multiply")),
+            "Blend": I(1.0),
+        },
+        pos=(x + 360, y + 60),
+    )
+
+    # フットライト。下中央からの暖かいにじみ
+    foot_mask = f"{name}FootMask"
+    t.tool(
+        foot_mask,
+        "EllipseMask",
+        {
+            "Center": I([0.5, -0.06]),
+            "Width": I(1.30),
+            "Height": I(0.62),
+            "SoftEdge": I(0.16),
+        },
+        pos=(x + 360, y + 180),
+    )
+    foot = _solid(t, f"{name}Foot", (1.0, 0.74, 0.48), pos=(x + 360, y + 240))
+    t.tools[foot].fields["Inputs"]["EffectMask"] = I(op=foot_mask, src="Mask")
+    t.tools[foot].fields["Inputs"]["MultiplyByMask"] = I(1)
+    footlit = f"{name}FootLit"
+    t.tool(
+        footlit,
+        "Merge",
+        {
+            "Background": I(op=lit),
+            "Foreground": I(op=foot),
+            "ApplyMode": I(fuid("Screen")),
+            "Blend": I(0.11),
+        },
+        pos=(x + 480, y + 60),
+    )
+
+    # 左右が合わさるところを落とす。開いたあとは内側の縁の影になる
+    edge_mask = f"{name}EdgeMask"
+    t.tool(
+        edge_mask,
+        "RectangleMask",
+        {
+            "Center": I([0.5, 0.5]),
+            "Width": I(0.16),
+            "Height": I(1.08),
+            "SoftEdge": I(0.055),
+        },
+        pos=(x + 480, y + 180),
+    )
+    edge = _solid(t, f"{name}Edge", (0, 0, 0), pos=(x + 480, y + 240))
+    t.tools[edge].fields["Inputs"]["EffectMask"] = I(op=edge_mask, src="Mask")
+    t.tools[edge].fields["Inputs"]["MultiplyByMask"] = I(1)
+    out = f"{name}Final"
     t.tool(
         out,
         "Merge",
-        {
-            "Background": I(op=name),
-            "Foreground": I(op=shade),
-            "ApplyMode": I(fuid("Multiply")),
-            "Blend": I(0.9),
-        },
-        pos=(pos[0] + 110, pos[1]),
+        {"Background": I(op=footlit), "Foreground": I(op=edge), "Blend": I(0.78)},
+        pos=(x + 600, y + 60),
     )
     return out
 
 
-def add_curtain_halves(t, velvet, *, ctrl="Ctrl", open_expr, pos=(-680, -200)):
+def add_curtain_halves(
+    t, velvet, *, ctrl="Ctrl", open_expr, pos=(-680, -200), travel=0.56, gather=0.42
+):
     """ビロードを左右に切り分け、外側へ引いて開く。
 
     マスクは幕と一緒に動かないといけないので、先にマスクで切ってから
-    Transform でずらす。切り抜きは MultiplyByMask に任せる。
+    Transform でずらす。順序を逆にするとマスクが画面に固定されて幕が動かない。
+
+    外端を支点にして横方向だけ縮める。布が寄ってしわが詰まるので、
+    平行移動だけのときより実物らしく見える。
     """
     names = []
-    for side, cx, sign in (("L", 0.25, -1), ("R", 0.75, 1)):
+    for side, cx, sign, pivot_x in (("L", 0.25, -1, 0.0), ("R", 0.75, 1, 1.0)):
         mask = f"Curt{side}Mask"
         t.tool(
             mask,
             "RectangleMask",
-            {"Center": I([cx, 0.5]), "Width": I(0.52), "Height": I(1.04)},
+            {"Center": I([cx, 0.5]), "Width": I(0.52), "Height": I(1.06)},
             pos=(pos[0], pos[1] + 80 * sign),
         )
         half = f"Curt{side}"
@@ -794,17 +940,182 @@ def add_curtain_halves(t, velvet, *, ctrl="Ctrl", open_expr, pos=(-680, -200)):
             pos=(pos[0] + 110, pos[1] + 80 * sign),
         )
         xf = f"Curt{side}Xf"
+        op = "+" if sign > 0 else "-"
         t.tool(
             xf,
             "Transform",
             {
                 "Input": I(op=half),
-                "Center": I(expr=f"Point(0.5{'+' if sign > 0 else '-'}1.02*({open_expr}), 0.5)"),
+                "Center": I(expr=f"Point(0.5{op}{travel}*({open_expr}), 0.5)"),
+                "Pivot": I([pivot_x, 0.5]),
+                "UseSizeAndAspect": I(0),
+                "XSize": I(expr=f"1-{gather}*({open_expr})"),
+                "YSize": I(1),
             },
             pos=(pos[0] + 220, pos[1] + 80 * sign),
         )
         names.append(xf)
     return names
+
+
+def scallop_edge(x0, x1, y, count, depth, seg=9):
+    """x0 から x1 へ、下に膨らむ半円を count 個つないだ波形の点列。"""
+    pts = []
+    w = (x1 - x0) / count
+    for k in range(count):
+        for i in range(seg + 1):
+            if k and i == 0:
+                continue
+            u = i / seg
+            pts.append(
+                {
+                    "X": x0 + w * (k + u),
+                    "Y": y - depth * math.sin(math.pi * u),
+                    "Linear": True,
+                }
+            )
+    return pts
+
+
+def add_valance(
+    t,
+    velvet,
+    name="Valance",
+    *,
+    ctrl="Ctrl",
+    top=0.34,
+    bottom=0.196,
+    scallops=7,
+    depth=0.062,
+    half_width=0.54,
+    shadow_drop=0.034,
+    pos=(-1500, 420),
+):
+    """上部の飾り幕。裾が波打ち、縁に金のモールが入る。
+
+    座標は Shape 単位（フレーム幅が 1.0）。16:9 ならフレーム高は 0.5625 なので、
+    上端は 0.28125。少し外へはみ出させて、端に隙間が出ないようにする。
+    """
+    x, y = pos
+    edge = scallop_edge(-half_width, half_width, bottom, scallops, depth)
+
+    body_pts = (
+        [{"X": -half_width, "Y": top, "Linear": True}]
+        + [{"X": half_width, "Y": top, "Linear": True}]
+        + list(reversed(edge))
+    )
+    body = f"{name}Body"
+    sp = shape_polyline(t, body, body_pts, closed=True)
+    t.tool(
+        body,
+        "sPolygon",
+        {
+            "Polyline": I(op=sp, src="Value"),
+            "Solid": I(1),
+            "Red": I(1), "Green": I(1), "Blue": I(1), "Alpha": I(1),
+        },
+        pos=(x, y),
+        DrawMode="ModifyOnly",
+    )
+    body_r = f"{name}BodyRender"
+    t.tool(
+        body_r,
+        "sRender",
+        {"Input": I(op=body), **generator_image_tab()},
+        pos=(x + 120, y),
+    )
+
+    trim = f"{name}Trim"
+    tp = shape_polyline(t, trim, edge)
+    t.tool(
+        trim,
+        "sPolygon",
+        {
+            "Polyline": I(op=tp, src="Value"),
+            "Solid": I(0),
+            "BorderWidth": I(0.0022),
+            "CapStyle": I(1),
+            "Red": I(expr=f"{ctrl}.OrnRed"),
+            "Green": I(expr=f"{ctrl}.OrnGreen"),
+            "Blue": I(expr=f"{ctrl}.OrnBlue"),
+            "Alpha": I(1),
+        },
+        pos=(x, y + 60),
+        DrawMode="ModifyOnly",
+    )
+    trim_r = f"{name}TrimRender"
+    t.tool(
+        trim_r,
+        "sRender",
+        {"Input": I(op=trim), **generator_image_tab()},
+        pos=(x + 120, y + 60),
+    )
+
+    # 飾り幕が後ろの幕に落とす影。同じ形を少し下げてぼかす
+    shadow = f"{name}Shadow"
+    shp = shape_polyline(
+        t,
+        shadow,
+        [{**p, "Y": p["Y"] - shadow_drop} for p in body_pts],
+        closed=True,
+    )
+    t.tool(
+        shadow,
+        "sPolygon",
+        {
+            "Polyline": I(op=shp, src="Value"),
+            "Solid": I(1),
+            "Red": I(1), "Green": I(1), "Blue": I(1), "Alpha": I(1),
+        },
+        pos=(x, y + 120),
+        DrawMode="ModifyOnly",
+    )
+    shadow_r = f"{name}ShadowRender"
+    t.tool(
+        shadow_r,
+        "sRender",
+        {"Input": I(op=shadow), **generator_image_tab()},
+        pos=(x + 120, y + 120),
+    )
+    shadow_d = _solid(t, f"{name}ShadowDark", (0, 0, 0), alpha=0.62,
+                      pos=(x + 240, y + 120))
+    t.tools[shadow_d].fields["Inputs"]["EffectMask"] = I(op=shadow_r)
+    t.tools[shadow_d].fields["Inputs"]["MultiplyByMask"] = I(1)
+    shadow_b = f"{name}ShadowBlur"
+    t.tool(
+        shadow_b,
+        "Blur",
+        {"Input": I(op=shadow_d), "XBlurSize": I(26)},
+        pos=(x + 360, y + 120),
+    )
+
+    cut = f"{name}Cut"
+    t.tool(
+        cut,
+        "BrightnessContrast",
+        {
+            "Input": I(op=velvet),
+            "EffectMask": I(op=body_r),
+            "MultiplyByMask": I(1),
+            "Gain": I(1.3),
+        },
+        pos=(x + 240, y),
+    )
+    over = f"{name}Over"
+    t.tool(
+        over,
+        "Merge",
+        {"Background": I(op=shadow_b), "Foreground": I(op=cut)},
+        pos=(x + 480, y),
+    )
+    out = f"{name}Out"
+    t.tool(
+        out,
+        "Merge",
+        {"Background": I(op=over), "Foreground": I(op=trim_r)},
+        pos=(x + 600, y),
+    )
+    return out
 
 
 def add_sparkle(
