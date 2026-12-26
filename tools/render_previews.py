@@ -76,6 +76,10 @@ TEMPLATE_ROOT = os.path.expanduser(
 CATEGORY = "Elegant Dance"
 
 
+#: アルファ付きで書き出すか。--alpha で立てる。
+ALPHA = False
+
+
 def kind_of(template: str) -> str:
     """その名前の .setting がどのフォルダにあるかを見る。"""
     for k in ("Titles", "Generators", "Transitions"):
@@ -142,14 +146,32 @@ def render_one(app, proj, template, motif, name, outdir, timeout=900):
 
     proj.SetCurrentTimeline(tl)
     proj.DeleteAllRenderJobs()
-    proj.SetCurrentRenderFormatAndCodec("mp4", "H264")
-    proj.SetRenderSettings({
-        "TargetDir": outdir,
-        "CustomName": name,
-        "FormatWidth": 1920,
-        "FormatHeight": 1080,
-        "SelectAllFrames": True,
-    })
+    if ALPHA:
+        # 本編に重ねて確かめたいときは、アルファ付きで書き出す。
+        # 黒地の mp4 では「素材だけ」を合成できない。
+        # GetRenderCodecs("mov") はキーが表示名、値が指定用の短縮名。
+        # 渡すのは値のほう。表示名や思いつきの名前を渡すと、
+        # エラーにならずに連番 PNG で書き出される。
+        codecs = proj.GetRenderCodecs("mov")
+        codec = codecs.get("Apple ProRes 4444", "ProRes4444")
+        proj.SetCurrentRenderFormatAndCodec("mov", codec)
+        proj.SetRenderSettings({
+            "TargetDir": outdir,
+            "CustomName": name,
+            "FormatWidth": 1920,
+            "FormatHeight": 1080,
+            "SelectAllFrames": True,
+            "ExportAlpha": True,
+        })
+    else:
+        proj.SetCurrentRenderFormatAndCodec("mp4", "H264")
+        proj.SetRenderSettings({
+            "TargetDir": outdir,
+            "CustomName": name,
+            "FormatWidth": 1920,
+            "FormatHeight": 1080,
+            "SelectAllFrames": True,
+        })
     proj.AddRenderJob()
     proj.StartRendering()
 
@@ -167,6 +189,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", nargs="*", default=None)
     ap.add_argument("--outdir", default=None)
+    ap.add_argument("--alpha", action="store_true",
+                    help="アルファ付きの mov で書き出す（本編に重ねて確かめる用）")
     ap.add_argument("--list", action="store_true")
     args = ap.parse_args()
 
@@ -179,6 +203,8 @@ def main():
             print(f"{name:26s} <- {template}" + (f" (Motif {motif})" if motif is not None else ""))
         return
 
+    global ALPHA
+    ALPHA = args.alpha
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     outdir = args.outdir or os.path.join(root, "preview", "clips")
     os.makedirs(outdir, exist_ok=True)
