@@ -23,6 +23,21 @@ class Ordered(dict):
     """`ordered() { ... }` として出力される辞書。"""
 
 
+class Table:
+    """位置指定の要素と名前付きフィールドが混ざったテーブル。
+
+    Fusion のキーフレームは `{ 0, Flags = {...}, Value = ... }` のように
+    最初の要素だけ名前なしで書く。
+    """
+
+    __slots__ = ("items", "fields")
+
+    def __init__(self, items, fields=None, **kw):
+        self.items = list(items)
+        self.fields: dict = dict(fields or {})
+        self.fields.update(kw)
+
+
 class Node:
     """`Ctor { ... }` 形式のコンストラクタ呼び出し。"""
 
@@ -69,6 +84,17 @@ def dumps(value, indent: int = 0) -> str:
         return _num(value)
     if isinstance(value, str):
         return _quote(value)
+    if isinstance(value, Table):
+        parts = [dumps(v, indent + 1) for v in value.items]
+        parts += [
+            f"{_key(str(k))} = {dumps(v, indent + 1)}" for k, v in value.fields.items()
+        ]
+        if not parts:
+            return "{ }"
+        one = "{ " + ", ".join(parts) + " }"
+        if len(one) <= 110 and "\n" not in one:
+            return one
+        return "{\n" + inner + (",\n" + inner).join(parts) + "\n" + pad + "}"
     if isinstance(value, Node):
         if not value.fields:
             return f"{value.ctor} {{ }}"

@@ -6,13 +6,22 @@
   Y は上が正。
 * Shape ツール (sPolygon, sTransform など) は「フレーム幅基準」の正方座標。原点が中央。
   フレーム正規化の Y 差分 dy を Shape の Y 差分に直すには dy / ASPECT を使う。
+
+Shape まわりの注意（Resolve 21.2.2 で実際にクラッシュを踏んだ結果）
+-----------------------------------------------------------------
+* `sPolygon` の `Polyline` に静的な値を直接入れると Fusion のレンダースレッドが
+  SIGSEGV で落ちる。出荷テンプレートと同じく、キーフレームを 1 つだけ持つ
+  `BezierSpline` を経由させること（`shape_polyline` が面倒を見る）。
+* `sDuplicate` の `UsePath` は出荷テンプレートで一例も使われていない。
+  葉の配置は Python 側でベジェ曲線を評価して焼き込む。
 """
 
 from __future__ import annotations
 
 import math
 
-from engine import I, Node, Ordered, poly, uc_check, uc_slider, uc_slider_clamped
+from engine import I, Node, Ordered, uc_slider, uc_slider_clamped
+from fusionfmt import Table
 
 #: テンプレートを設計したときの画面アスペクト（16:9）。
 ASPECT = 16 / 9
@@ -28,6 +37,50 @@ def fy(dy: float) -> float:
     return dy / ASPECT
 
 
+# --------------------------------------------------------- ポリライン生成
+
+
+def polyline_value(points, closed=False):
+    pts = []
+    for p in points:
+        d = {}
+        for k in ("Linear", "LockY", "X", "Y", "LX", "LY", "RX", "RY"):
+            if k in p:
+                d[k] = p[k]
+        pts.append(d)
+    body = {"Points": pts}
+    if closed:
+        body["Closed"] = True
+    return Node("Polyline", body)
+
+
+def shape_polyline(t, owner: str, points, closed=False) -> str:
+    """Polyline を保持する BezierSpline ツールを作り、その名前を返す。
+
+    Shape ツールの Polyline は本来アニメーション入力なので、静的な値を
+    直接入れずにこのスプライン経由でつなぐ。
+    """
+    name = f"{owner}Polyline"
+    t.add(
+        name,
+        Node(
+            "BezierSpline",
+            {
+                "SplineColor": {"Red": 173, "Green": 255, "Blue": 47},
+                "CtrlWZoom": False,
+                "KeyFrames": {
+                    0: Table(
+                        [0],
+                        Flags={"Linear": True, "LockedY": True},
+                        Value=polyline_value(points, closed),
+                    )
+                },
+            },
+        ),
+    )
+    return name
+
+
 # ------------------------------------------------------------- 葉のかたち
 
 
@@ -36,21 +89,28 @@ def _rot(x, y, a):
     return x * c - y * s, x * s + y * c
 
 
-def leaf_points(length: float, width: float, angle_deg: float = 0.0,
-                bow: float = 0.35):
+def leaf_points(length, width, angle_deg=0.0, origin=(0.0, 0.0), bow=0.36):
     """先の尖った葉（レンズ形）の閉じたポリラインを作る。
 
-    原点が葉の付け根、+X 方向が葉先。angle_deg だけ原点まわりに回す。
+    原点が葉の付け根、+X 方向が葉先。angle_deg だけ回し、origin へ移す。
     """
     a = math.radians(angle_deg)
     hw = width / 2.0
     bx = bow * length
+    ox, oy = origin
 
     def pt(x, y, lx, ly, rx, ry):
         px, py = _rot(x, y, a)
         lxr, lyr = _rot(lx, ly, a)
         rxr, ryr = _rot(rx, ry, a)
-        return {"X": px, "Y": py, "LX": lxr, "LY": lyr, "RX": rxr, "RY": ryr}
+        return {
+            "X": px + ox,
+            "Y": py + oy,
+            "LX": lxr,
+            "LY": lyr,
+            "RX": rxr,
+            "RY": ryr,
+        }
 
     return [
         pt(0.0, 0.0, bx, -hw, bx, hw),
@@ -58,12 +118,64 @@ def leaf_points(length: float, width: float, angle_deg: float = 0.0,
     ]
 
 
-def stem_points(length: float, rise: float):
-    """付け根 (0,0) から +X 方向へ、ゆるく上に反る茎の開いたパス。"""
-    return [
-        {"X": 0.0, "Y": 0.0, "RX": length * 0.38, "RY": rise * 0.10},
-        {"X": length, "Y": rise, "LX": -length * 0.34, "LY": -rise * 0.45},
-    ]
+# ------------------------------------------------------------- 茎の曲線
+
+
+class Stem:
+    """付け根 (0,0) から +X 方向へゆるく反る 3 次ベジェ曲線。"""
+
+    def __init__(self, length: float, rise: float, bow: float = 0.42):
+        self.p0 = (0.0, 0.0)
+        self.p1 = (length * bow, rise * 0.06)
+        self.p2 = (length * (1 - bow * 0.8), rise * 0.58)
+        self.p3 = (length, rise)
+
+    def points(self):
+        """sPolygon に渡す 2 点のポリライン（ハンドルで曲線を表す）。"""
+        return [
+            {
+                "X": self.p0[0],
+                "Y": self.p0[1],
+                "RX": self.p1[0] - self.p0[0],
+                "RY": self.p1[1] - self.p0[1],
+            },
+            {
+                "X": self.p3[0],
+                "Y": self.p3[1],
+                "LX": self.p2[0] - self.p3[0],
+                "LY": self.p2[1] - self.p3[1],
+            },
+        ]
+
+    def at(self, t: float):
+        u = 1 - t
+        bx = (
+            u**3 * self.p0[0]
+            + 3 * u * u * t * self.p1[0]
+            + 3 * u * t * t * self.p2[0]
+            + t**3 * self.p3[0]
+        )
+        by = (
+            u**3 * self.p0[1]
+            + 3 * u * u * t * self.p1[1]
+            + 3 * u * t * t * self.p2[1]
+            + t**3 * self.p3[1]
+        )
+        return bx, by
+
+    def angle_at(self, t: float) -> float:
+        u = 1 - t
+        dx = (
+            3 * u * u * (self.p1[0] - self.p0[0])
+            + 6 * u * t * (self.p2[0] - self.p1[0])
+            + 3 * t * t * (self.p3[0] - self.p2[0])
+        )
+        dy = (
+            3 * u * u * (self.p1[1] - self.p0[1])
+            + 6 * u * t * (self.p2[1] - self.p1[1])
+            + 3 * t * t * (self.p3[1] - self.p2[1])
+        )
+        return math.degrees(math.atan2(dy, dx))
 
 
 # --------------------------------------------------------- テキスト 2 行
@@ -154,9 +266,7 @@ def add_two_line_text(
             "Height": I(0.4),
             "SoftEdge": I(0.035),
             "Width": I(expr=f"1.1*{a_s}"),
-            "Center": I(
-                expr=f"Point({center_x - 0.55:.4f}+0.55*{a_s}, {script_y})"
-            ),
+            "Center": I(expr=f"Point({center_x - 0.55:.4f}+0.55*{a_s}, {script_y})"),
         },
         pos=(-330, 60),
     )
@@ -227,6 +337,25 @@ def expose_text_controls(t, ctrl, prefix="", *, label="Text"):
 # --------------------------------------------------------- 葉の小枝（laurel）
 
 
+def _shape_style(ctrl):
+    return {
+        "Red": I(expr=f"{ctrl}.OrnRed"),
+        "Green": I(expr=f"{ctrl}.OrnGreen"),
+        "Blue": I(expr=f"{ctrl}.OrnBlue"),
+        "Alpha": I(1),
+    }
+
+
+def _staged_opacity(ctrl, stage, delay):
+    """装飾の進行 (A*B) のうち delay を過ぎてから 0→1 になる式。"""
+    g = f"{ctrl}.A{stage}*{ctrl}.B{stage}"
+    if delay <= 0:
+        s = f"min(1,max(0,{g}))"
+    else:
+        s = f"min(1,max(0,({g}-{delay:.4f})/{1 - delay:.4f}))"
+    return f"(1-(1-{s})^2)"
+
+
 def add_sprig(
     t,
     name,
@@ -234,95 +363,87 @@ def add_sprig(
     ctrl="Ctrl",
     stage=2,
     length=0.195,
-    rise=0.042,
-    leaf_len=0.042,
-    leaf_wid=0.015,
-    leaf_angle=34.0,
-    copies=5,
-    taper=0.87,
-    stem_width=0.0017,
-    color=SOFT_GOLD,
-    pos=(-330, 150),
+    rise=0.040,
+    leaf_len=0.040,
+    leaf_wid=0.0145,
+    leaf_angle=36.0,
+    pairs=6,
+    t_from=0.10,
+    t_to=0.96,
+    taper=0.55,
+    stem_width=0.0016,
+    pos=(-760, 150),
 ):
-    """葉が左右対になって並ぶ小枝を 1 つ作り、ShapeTree の出口名を返す。"""
-    r, g, b = color
-    stem = f"{name}Stem"
-    up = f"{name}LeafUp"
-    dn = f"{name}LeafDn"
-    dup_up = f"{name}DupUp"
-    dup_dn = f"{name}DupDn"
-    merged = f"{name}Shapes"
+    """葉が左右対になって並ぶ小枝を作り、ShapeTree の出口名を返す。
 
-    path = stem_points(length, rise)
-    write = f"{ctrl}.A{stage}*{ctrl}.B{stage}"
+    葉の位置・角度・大きさは Python 側でベジェ曲線から計算して焼き込む。
+    各葉は茎の描画に合わせて順に現れる。
+    """
+    stem = Stem(length, rise)
+    style = _shape_style(ctrl)
 
-    style = {
-        "Red": I(expr=f"{ctrl}.OrnRed"),
-        "Green": I(expr=f"{ctrl}.OrnGreen"),
-        "Blue": I(expr=f"{ctrl}.OrnBlue"),
-        "Alpha": I(1),
-    }
-
+    stem_tool = f"{name}Stem"
+    spline = shape_polyline(t, stem_tool, stem.points())
     t.tool(
-        stem,
+        stem_tool,
         "sPolygon",
         {
-            "Polyline": I(poly(path)),
+            "Polyline": I(op=spline, src="Value"),
             "Solid": I(0),
             "BorderWidth": I(stem_width),
             "CapStyle": I(1),
-            "WriteLength": I(expr=write),
+            "WriteLength": I(expr=f"{ctrl}.A{stage}*{ctrl}.B{stage}"),
             **style,
         },
         pos=pos,
+        DrawMode="ModifyOnly",
     )
 
-    for leaf_name, dup_name, ang, dy in (
-        (up, dup_up, leaf_angle, 1),
-        (dn, dup_dn, -leaf_angle, -1),
-    ):
-        t.tool(
-            leaf_name,
-            "sPolygon",
-            {
-                "Polyline": I(poly(leaf_points(leaf_len, leaf_wid, ang), closed=True)),
-                "Solid": I(1),
-                **style,
-            },
-            pos=(pos[0], pos[1] + 40 * dy),
-        )
-        t.tool(
-            dup_name,
-            "sDuplicate",
-            {
-                "Input": I(op=leaf_name),
-                "Copies": I(copies),
-                "UsePath": I(1),
-                "PathAlignRotation": I(1),
-                "Polyline": I(poly(path)),
-                "XSize": I(taper),
-                "YSize": I(taper),
-            },
-            pos=(pos[0] + 110, pos[1] + 40 * dy),
-        )
+    leaves = []
+    for i in range(pairs):
+        u = i / max(1, pairs - 1)
+        tt = t_from + (t_to - t_from) * u
+        px, py = stem.at(tt)
+        base = stem.angle_at(tt)
+        scale = 1.0 - taper * u
+        # 茎が描かれていく進行に合わせて、根元の葉から順に現れる。
+        delay = 0.10 + 0.72 * tt
+        for side, sign in (("U", 1), ("D", -1)):
+            leaf = f"{name}Leaf{i}{side}"
+            pts = leaf_points(
+                leaf_len * scale,
+                leaf_wid * scale,
+                base + sign * leaf_angle,
+                origin=(px, py),
+            )
+            sp = shape_polyline(t, leaf, pts, closed=True)
+            t.tool(
+                leaf,
+                "sPolygon",
+                {
+                    "Polyline": I(op=sp, src="Value"),
+                    "Solid": I(1),
+                    "Opacity": I(expr=_staged_opacity(ctrl, stage, delay)),
+                    **style,
+                },
+                pos=(pos[0] + 60 * (i + 1), pos[1] + 45 * sign),
+                DrawMode="ModifyOnly",
+            )
+            leaves.append(leaf)
 
-    t.tool(
-        merged,
-        "sMerge",
-        {
-            "Input1": I(op=stem),
-            "Input2": I(op=dup_up),
-            "Input3": I(op=dup_dn),
-        },
-        pos=(pos[0] + 220, pos[1]),
-    )
+    merged = f"{name}Shapes"
+    inputs = {"Input1": I(op=stem_tool)}
+    for n, leaf in enumerate(leaves, start=2):
+        inputs[f"Input{n}"] = I(op=leaf)
+    t.tool(merged, "sMerge", inputs, pos=(pos[0] + 60 * (pairs + 2), pos[1]))
     return merged
 
 
-def add_laurel_pair(t, *, ctrl="Ctrl", stage=2, y=0.468, pos=(-330, 150), **kw):
+def add_laurel_pair(t, *, ctrl="Ctrl", stage=2, y=0.468, pos=(-760, 150), **kw):
     """小枝を左右対称に 2 つ置いて 1 枚の画像にする。sRender の名前を返す。"""
     sprig = add_sprig(t, "Sprig", ctrl=ctrl, stage=stage, pos=pos, **kw)
     dy = fy(y - 0.5)
+    x = pos[0] + 660
 
     t.tool(
         "SprigR",
@@ -334,7 +455,7 @@ def add_laurel_pair(t, *, ctrl="Ctrl", stage=2, y=0.468, pos=(-330, 150), **kw):
             "XSize": I(expr=f"{ctrl}.OrnScale"),
             "YSize": I(expr=f"{ctrl}.OrnScale"),
         },
-        pos=(pos[0] + 330, pos[1] - 40),
+        pos=(x, pos[1] - 45),
     )
     t.tool(
         "SprigL",
@@ -347,30 +468,25 @@ def add_laurel_pair(t, *, ctrl="Ctrl", stage=2, y=0.468, pos=(-330, 150), **kw):
             "XSize": I(expr=f"{ctrl}.OrnScale"),
             "YSize": I(expr=f"{ctrl}.OrnScale"),
         },
-        pos=(pos[0] + 330, pos[1] + 40),
+        pos=(x, pos[1] + 45),
     )
     t.tool(
         "OrnShapes",
         "sMerge",
         {"Input1": I(op="SprigL"), "Input2": I(op="SprigR")},
-        pos=(pos[0] + 440, pos[1]),
+        pos=(x + 110, pos[1]),
     )
-    t.tool(
-        "OrnRender",
-        "sRender",
-        {"Input": I(op="OrnShapes"), "GlobalOut": I(20000)},
-        pos=(pos[0] + 550, pos[1]),
-    )
+    t.tool("OrnRender", "sRender", {"Input": I(op="OrnShapes")}, pos=(x + 220, pos[1]))
     return "OrnRender"
 
 
-def ornament_controls(color=SOFT_GOLD):
+def ornament_controls(color=SOFT_GOLD, spread=0.33):
     """装飾まわりの UserControl と初期値。"""
     r, g, b = color
     controls = Ordered(
         {
             "OrnOpacity": uc_slider_clamped("Ornament Opacity", 1, 0, 1),
-            "OrnSpread": uc_slider("Ornament Spread", 0.33, 0, 1),
+            "OrnSpread": uc_slider("Ornament Spread", spread, 0, 1),
             "OrnScale": uc_slider("Ornament Scale", 1, 0, 3),
             "OrnRed": uc_slider_clamped("Ornament Color", r, 0, 1),
             "OrnGreen": uc_slider_clamped("", g, 0, 1),
@@ -379,7 +495,7 @@ def ornament_controls(color=SOFT_GOLD):
     )
     inputs = {
         "OrnOpacity": I(1),
-        "OrnSpread": I(0.33),
+        "OrnSpread": I(spread),
         "OrnScale": I(1),
         "OrnRed": I(r),
         "OrnGreen": I(g),
@@ -391,7 +507,7 @@ def ornament_controls(color=SOFT_GOLD):
 # ------------------------------------------------------------ 合成と出口
 
 
-def add_canvas(t, name="Canvas", pos=(-440, -40)):
+def add_canvas(t, name="Canvas", pos=(-440, -60)):
     t.tool(
         name,
         "Background",
@@ -420,7 +536,7 @@ def stack(t, layers, *, start="Canvas", prefix="Mrg", pos=(60, 0)):
     return below
 
 
-def add_output(t, src, *, ctrl="Ctrl", pos=(220, 0), name="OutXf"):
+def add_output(t, src, *, pos=(240, 0), name="OutXf"):
     """全体の位置とスケールを持つ最終 Transform。"""
     t.tool(
         name,
