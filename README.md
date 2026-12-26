@@ -403,6 +403,20 @@ unzip -d /tmp/drfx "/Applications/DaVinci Resolve/DaVinci Resolve.app/Contents/R
 
 `sRender` を `.setting` から作ると Auto Resolution が切れた 320x240 で生成され、シェイプが 1/12 の大きさで描かれる。ドキュメントの既定値（オン）とは違う。`parts.generator_image_tab()` を必ず入れること。
 
+### 検査は「抜け」を見つけられない
+
+`check_templates.py` は「出荷テンプレートに前例のある指定か」を見る。書いてあるものが正しいかは分かるが、書くべきものが抜けていないかは分からない。
+
+文字に影を付けたとき、`Enabled4` と `Softness4` だけ書いて `ElementShape4` を省いた。どちらも前例のある指定なので検査は 0 件で通る。ところが `ElementShape4` の既定は 0（矩形）なので、文字の後ろに黒い箱が出た。実写に重ねるまで気づかなかった。
+
+Text+ のシェーディング要素で必要なのは次の 3 つ。
+
+| 指定 | 意味 |
+|---|---|
+| `ElementShape4` | `1` で文字の形に沿う。既定の `0` は矩形 |
+| `Softness4` | ぼかしの有無の切り替え。出荷テンプレート 303 箇所すべてで値は `1` |
+| `SoftnessX4` / `SoftnessY4` | ぼかしの量。ここを動かす |
+
 ### 無いフォントは代替表示されない
 
 TextPlus に無いフォント名を入れると、Fusion は代替の書体に落とさず、何も描かない。エラーも出ない。実際に存在しない名前を入れて確かめた。

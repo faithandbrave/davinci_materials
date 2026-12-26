@@ -17,6 +17,7 @@ from __future__ import annotations
 from engine import I, Ordered, uc_check, uc_slider, uc_slider_clamped
 from parts import (
     ASPECT,
+    text_shadow,
     font,
     SOFT_GOLD,
     WARM_WHITE,

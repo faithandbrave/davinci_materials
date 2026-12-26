@@ -69,6 +69,45 @@ WARM_WHITE = (0.961, 0.937, 0.890)
 SOFT_GOLD = (0.847, 0.733, 0.502)
 
 
+
+#: 文字に付ける控えめな影。
+#:
+#: 黒地の確認用動画では何の問題もないのに、明るい実写に重ねると
+#: 細い白文字が背景に溶けて読めなくなる。プロジェクタースクリーンの
+#: 前で「Shall We Dance?」の筆記体がほぼ見えなかったのが発端。
+#: Text+ のシェーディング要素 4（既定で影）を使う。出荷テンプレートの
+#: Shading 2D.setting に倣った書き方。
+#:
+#: 落とす量は控えめにする。素材が本映像の邪魔をしないのが第一なので、
+#: くっきりした影を付けて素材を目立たせるのは本末転倒。
+#: 読めるだけの最小限にとどめる。
+#: ElementShape4 は 1（文字の形に沿う）。既定の 0 は矩形なので、
+#: 省くと文字の後ろに黒い箱が出る。実写に重ねて初めて気づいた。
+#: Softness4 はぼかしの有無の切り替えで、量は SoftnessX4 / SoftnessY4。
+TEXT_SHADOW = {
+    "Enabled4": 1,
+    "ElementShape4": 1,
+    "Red4": 0.0,
+    "Green4": 0.0,
+    "Blue4": 0.0,
+    "Alpha4": 0.55,
+    "Softness4": 1,
+    "SoftnessX4": 2.2,
+    "SoftnessY4": 2.2,
+    "Offset4": [0.0, -0.004],
+}
+
+
+def text_shadow(scale: float = 1.0) -> dict:
+    """Text+ の Inputs に混ぜる影の指定を返す。
+
+    scale は影の濃さ。小さい文字ほど埋もれやすいので強めにする。
+    """
+    d = dict(TEXT_SHADOW)
+    d["Alpha4"] = round(min(0.85, TEXT_SHADOW["Alpha4"] * scale), 3)
+    return {k: I(v) for k, v in d.items()}
+
+
 def generator_image_tab():
     """ジェネレータ系ツールの Image タブ。コンプのフレームフォーマットに合わせる。"""
     return {
@@ -293,6 +332,7 @@ def add_two_line_text(
             "Green1": I(g),
             "Blue1": I(b),
             "Alpha1": I(1),
+            **text_shadow(),
         },
         pos=(-220, 0),
     )
@@ -344,6 +384,8 @@ def add_two_line_text(
             "Green1": I(expr=f"{main}.Green1"),
             "Blue1": I(expr=f"{main}.Blue1"),
             "Alpha1": I(1),
+            # 筆記体は線が細いぶん明るい背景に埋もれやすいので濃いめ
+            **text_shadow(1.4),
         },
         pos=(-220, 60),
     )
