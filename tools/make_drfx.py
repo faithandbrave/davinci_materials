@@ -33,7 +33,9 @@ import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from render_previews import JOBS, connect, open_work_project  # noqa: E402
+from render_previews import (  # noqa: E402
+    all_jobs, connect, open_work_project,
+)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CATEGORY = "Elegant Dance"

@@ -67,6 +67,37 @@ JOBS = [
     ("91 Dance Badge", None, "91_badge"),
 ]
 
+
+def _slug(name: str) -> str:
+    """"73 Contact Card" -> "73_contact_card"。"""
+    return name.lower().replace(" ", "_")
+
+
+def all_jobs(root=None):
+    """置き場所にある .setting から書き出す一覧を作る。
+
+    JOBS は手書きなので、テンプレートを足すたびに追加し忘れる。
+    実際 73 Contact Card を足したとき書き忘れ、「0 本を書き出す」と
+    出た。サムネイルの一覧でも同じ取りこぼしをしている。
+
+    置き場所を正とし、JOBS はモチーフ違いを撮りたいときの上書きだけに
+    使う。これで新しいテンプレートは黙って拾われる。
+    """
+    import glob as _glob
+    root = root or os.path.join(
+        os.path.expanduser("~"),
+        "Library/Application Support/Blackmagic Design/DaVinci Resolve"
+        "/Fusion/Templates/Edit")
+    found = []
+    for p in _glob.glob(os.path.join(root, "*", "Elegant Dance", "*.setting")):
+        found.append(os.path.splitext(os.path.basename(p))[0])
+    covered = {j[0] for j in JOBS}
+    jobs = list(JOBS)
+    for name in sorted(set(found) - covered):
+        jobs.append((name, None, _slug(name)))
+    return jobs
+
+
 #: テンプレートの種類は、実際に書き出された置き場所で決める。
 #: 番号の一覧を手で持つと、足したときに必ず入れ忘れて黙って失敗する。
 #: （.drfx の生成で実際に 4 本取りこぼした）
@@ -227,7 +258,7 @@ def main():
     ap.add_argument("--list", action="store_true")
     args = ap.parse_args()
 
-    jobs = JOBS
+    jobs = all_jobs()
     if args.only:
         jobs = [j for j in jobs if any(j[0].startswith(p) for p in args.only)]
 
