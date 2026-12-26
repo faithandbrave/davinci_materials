@@ -47,7 +47,7 @@ Effects ライブラリの 3 か所に **Elegant Dance** として並ぶ。
 踊る人の名前を出すなら **50〜53**。画面下 1/4 に収まる。
 
 - **50 Name Simple** — 迷ったらこれ
-- **51 Name Couple** — 2 名を 1 枚で。社交ダンス向け
+- **51 Name Couple** — 2 名を 1 枚で。社交ダンス向け。名前の長さに合わせて **Divider Position** で菱形の位置を動かす
 - **52 Name Plate** — 明るい会場で読みにくいとき。Plate Opacity を上げる
 - **53 Name Script** — 氏名を筆記体で。ウェディング寄り
 

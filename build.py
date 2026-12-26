@@ -733,12 +733,13 @@ def logo_street():
 # ------------------------------------------- 50番台: 名前テロップ
 
 
-def _lt_ctrl(t, *, plate=False, **kw):
+def _lt_ctrl(t, *, plate=False, couple=False, **kw):
     c, i = lt_controls(plate=0.45 if plate else 0.0, **kw)
     # LBLC_NumInputs は ControlGroup でまとめた行数ではなく生の入力本数。
     # 宣言が実際より多いと、次の見出しを巻き込んで入れ子が狂う。
     h_c, h_i = _headers(("HdrText", "Name", 9),
-                        ("HdrOrn", "Layout", 8 if plate else 7),
+                        ("HdrOrn", "Layout",
+                         7 + (1 if plate else 0) + (1 if couple else 0)),
                         ("HdrAnim", "Animation", 4))
     c.update(h_c)
     i.update(h_i)
@@ -764,7 +765,7 @@ def name_couple():
     1 人ずつ出すと切り替えが忙しく、本編の邪魔になる。
     """
     t = Template("ElegantNameCouple")
-    _lt_ctrl(t, width=0.42)
+    _lt_ctrl(t, width=0.42, couple=True)
     # 区切りは文字で置かない。Playfair Display に ◆ がなく豆腐になる。
     # フォントを替えてもユーザーが差し替えたときに同じ問題が出るので、
     # 図形で描く。
@@ -773,7 +774,7 @@ def name_couple():
     div = add_couple_divider(t)
     finish_lt(t, [(nm, None), (sb, None),
                   (div, "Ctrl.ShowAccent"),
-                  (rule, "Ctrl.ShowAccent")], width=0.42)
+                  (rule, "Ctrl.ShowAccent")], width=0.42, couple=True)
     return "51 Name Couple", t.render()
 
 
@@ -1237,7 +1238,7 @@ def logo_bug():
                             (xf, "Ctrl.E0*Ctrl.Opacity")]))
     t.expose("Ctrl", "HdrText", "Logo")
     t.expose("Logo", "Clip", "Logo Image")
-    t.expose("Ctrl", "LogoSize", "Logo Size", default=0.13)
+    t.expose("Ctrl", "LogoSize", "Logo Size", default=0.18)
     t.expose("Ctrl", "Corner", "Corner (0=TL 1=TR 2=BL 3=BR)", default=3)
     t.expose("Ctrl", "Margin", "Margin", default=0.075)
     t.expose("Ctrl", "OffsetX", "Offset X", default=0.0)

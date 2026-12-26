@@ -46,6 +46,7 @@ def lt_controls(*, side=0, pos_y=0.175, width=0.30, plate=0.0,
             "AccentGreen": uc_slider_clamped("", g, 0, 1),
             "AccentBlue": uc_slider_clamped("", b, 0, 1),
             "ShowAccent": uc_check("Show Accent", 1),
+            "DividerX": uc_slider("Divider Position", 0.22, 0.0, 0.7),
         }
     )
     inputs = {
@@ -57,6 +58,7 @@ def lt_controls(*, side=0, pos_y=0.175, width=0.30, plate=0.0,
         "AccentGreen": I(g),
         "AccentBlue": I(b),
         "ShowAccent": I(1),
+        "DividerX": I(0.22),
     }
     return controls, inputs
 
@@ -194,7 +196,7 @@ def add_couple_divider(t, *, ctrl="Ctrl", stage=2, pos=(-1200, 620)):
     # シェイプ座標はフレーム幅が基準。フレーム正規化の Y 差分を
     # シェイプ Y に直すときは ASPECT で割る（parts.fy と同じ規約）。
     # 掛けると縦に 3 倍近く伸びて、針のような形になる。
-    r = 0.016
+    r = 0.022
     t.tool(
         "Div",
         "sPolygon",
@@ -211,14 +213,16 @@ def add_couple_divider(t, *, ctrl="Ctrl", stage=2, pos=(-1200, 620)):
                 src="Value",
             ),
             "Solid": I(0),
-            "BorderWidth": I(0.0016),
+            "BorderWidth": I(0.0020),
             "Size": I(expr=g),
             # sPolygon の Center はシェイプ座標（画面中央が原点）。
             # 0〜1 のフレーム座標を渡すと画面の外に飛ぶ。
-            # X を 0 にすると画面のど真ん中に残る。文字も罫線も
-            # Side で決まる端を基準にしているので、ここも合わせる。
+            # 2 つの名前の切れ目に置く。切れ目の位置は名前の長さで
+            # 変わるので、決め打ちにせず Inspector から動かせるようにする。
+            # X を 0 にすると画面のど真ん中に残ってしまう。
             "Center": I(
-                expr=f"Point({side_x(ctrl, -0.325, 0.325)},"
+                expr=f"Point({side_x(ctrl, -0.5, 0.5)}"
+                     f"+{ctrl}.DividerX*(1-2*{ctrl}.Side),"
                      f" ({ctrl}.PosY+0.047-0.5)/{ctrl}.FrameAspect)"
             ),
             **_accent(ctrl),
@@ -230,7 +234,7 @@ def add_couple_divider(t, *, ctrl="Ctrl", stage=2, pos=(-1200, 620)):
                          pos=(pos[0] + 130, pos[1]))
 
 
-def expose_lt(t, ctrl="Ctrl", *, plate=False, width=0.30,
+def expose_lt(t, ctrl="Ctrl", *, plate=False, couple=False, width=0.30,
               plate_opacity=0.45, in_pct=22, out_pct=18):
     t.expose(ctrl, "HdrText", "Name")
     t.expose("NameText", "StyledText", "Name")
@@ -246,6 +250,8 @@ def expose_lt(t, ctrl="Ctrl", *, plate=False, width=0.30,
     t.expose(ctrl, "Side", "Side (0=Left 1=Right)", default=0)
     t.expose(ctrl, "PosY", "Position Y", default=0.175)
     t.expose(ctrl, "RuleWidth", "Accent Width", default=width)
+    if couple:
+        t.expose(ctrl, "DividerX", "Divider Position", default=0.22)
     if plate:
         t.expose(ctrl, "PlateOpacity", "Plate Opacity", default=plate_opacity)
     t.expose(ctrl, "ShowAccent", "Show Accent", default=1)
@@ -259,7 +265,7 @@ def expose_lt(t, ctrl="Ctrl", *, plate=False, width=0.30,
     t.expose(ctrl, "OutPct", "Out Duration (%)", default=out_pct)
 
 
-def finish_lt(t, layers, *, plate=False, **kw):
+def finish_lt(t, layers, *, plate=False, couple=False, **kw):
     add_canvas(t)
     add_output(t, stack(t, layers))
-    expose_lt(t, plate=plate, **kw)
+    expose_lt(t, plate=plate, couple=couple, **kw)

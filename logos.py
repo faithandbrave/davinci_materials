@@ -1195,7 +1195,7 @@ def add_logo_bug(t, *, ctrl="Ctrl", pos=(-900, 0)):
     return "LogoXf", "BugShadowDark"
 
 
-def bug_controls(*, size=0.13, margin=0.075, corner=3, shadow=0.45):
+def bug_controls(*, size=0.18, margin=0.075, corner=3, shadow=0.45):
     controls = Ordered(
         {
             "LogoSize": uc_slider("Logo Size", size, 0.03, 0.5),
