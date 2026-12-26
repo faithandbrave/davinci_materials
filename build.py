@@ -27,6 +27,14 @@ from engine import (
     uc_slider,
     uc_slider_clamped,
 )
+from lowerthirds import (
+    add_couple_divider,
+    add_lt_plate,
+    add_lt_rule,
+    add_lt_text,
+    finish_lt,
+    lt_controls,
+)
 from logos import (
     add_cinematic,
     add_logo_loader,
@@ -513,15 +521,18 @@ def place_logo_flank(t, index, label, shapes):
     out = []
     for side, sign in (("R", 1), ("L", -1)):
         nm = f"{label}{side}"
+        # sTransform の入力は XOffset/YOffset/XSize/YSize/ZRotation。
+        # Center/Size/Angle は別のツールの名前で、ここでは通らない。
         t.tool(
             nm,
             "sTransform",
             {
                 "Input": I(op=shapes),
-                "Center": I(expr=f"Point(0.5+{sign}*0.255, 0.5)"),
-                "Size": I(0.62),
-                "Angle": I(sign * -90),
-                "FlipHoriz": I(1 if sign < 0 else 0),
+                "XOffset": I(expr=f"{sign}*Ctrl.OrnSpread"),
+                "YOffset": I(0.0),
+                "XSize": I(expr="Ctrl.OrnScale"),
+                "YSize": I(expr="Ctrl.OrnScale"),
+                "ZRotation": I(sign * -90),
             },
             pos=(-2000 + 140 * index, 120 + 70 * sign),
         )
@@ -529,20 +540,30 @@ def place_logo_flank(t, index, label, shapes):
     return out
 
 
-def _logo_ctrl(t, **kw):
+def _logo_ctrl(t, *, motif=False, **kw):
     c, i = logo_controls(**kw)
-    h_c, h_i = _headers(("HdrText", "Logo", 4),
-                        ("HdrOrn", "Accent", 4),
+    if motif:
+        # モチーフの出し分けは Ctrl.M0〜M3 でやる。これを入れずに
+        # add_motif_ornament を呼ぶと、ゲートの式が解けずに Blend が 0 に
+        # なって、枝が 1 本も出ない（しかもエラーにはならない）。
+        m_c, m_i = motif_controls()
+        c.update(m_c)
+        i.update(m_i)
+        o_c, o_i = ornament_controls(spread=0.21, scale=1.9)
+        c.update(o_c)
+        i.update(o_i)
+    h_c, h_i = _headers(("HdrText", "Logo", 5),
+                        ("HdrOrn", "Accent", 5),
                         ("HdrAnim", "Animation", 4))
     c.update(h_c)
     i.update(h_i)
-    t.add("Ctrl", ctrl_tool(c, i, pos=(-2600, -220)))
+    t.add("Ctrl", ctrl_tool(c, i, pos=(-3200, -220)))
     return "Ctrl"
 
 
-def _logo_base(group, **kw):
+def _logo_base(group, *, motif=False, **kw):
     t = Template(group, category="Generators")
-    _logo_ctrl(t, **kw)
+    _logo_ctrl(t, motif=motif, **kw)
     return t, add_logo_loader(t)
 
 
@@ -567,10 +588,13 @@ def logo_shine():
 
 def logo_laurel():
     """ロゴの左右にモチーフの小枝が開く。教室・サークル向け。"""
-    t, xf = _logo_base("ElegantLogoLaurel", size=0.46)
+    t, xf = _logo_base("ElegantLogoLaurel", motif=True, size=0.46)
     orn = add_motif_ornament(t, place_logo_flank, stage=2)
     finish_logo(t, [(xf, "Ctrl.E0"),
-                    (orn, "Ctrl.ShowAccent")], label="Logo")
+                    (orn, "Ctrl.ShowAccent*Ctrl.OrnOpacity")], label="Logo")
+    t.expose("Ctrl", "Motif", "Motif", default=0)
+    t.expose("Ctrl", "OrnSpread", "Accent Spread", default=0.21)
+    t.expose("Ctrl", "OrnScale", "Accent Scale", default=1.9)
     return "32 Logo Laurel", t.render(), "Generators"
 
 
@@ -617,6 +641,74 @@ def logo_street():
     return "41 Logo Street", t.render(), "Generators"
 
 
+# ------------------------------------------- 50番台: 名前テロップ
+
+
+def _lt_ctrl(t, **kw):
+    c, i = lt_controls(**kw)
+    h_c, h_i = _headers(("HdrText", "Name", 6),
+                        ("HdrOrn", "Layout", 7),
+                        ("HdrAnim", "Animation", 4))
+    c.update(h_c)
+    i.update(h_i)
+    t.add("Ctrl", ctrl_tool(c, i, pos=(-1800, -220)))
+    return "Ctrl"
+
+
+def name_simple():
+    """細い罫線と 2 行。いちばん使う型。"""
+    t = Template("ElegantNameSimple")
+    _lt_ctrl(t)
+    nm, sb = add_lt_text(t)
+    rule = add_lt_rule(t)
+    finish_lt(t, [(nm, None), (sb, None),
+                  (rule, "Ctrl.ShowAccent")])
+    return "50 Name Simple", t.render()
+
+
+def name_couple():
+    """カップル 2 名を 1 枚で出す。社交ダンスでは 2 人 1 組が基本。
+
+    1 人ずつ出すと切り替えが忙しく、本編の邪魔になる。
+    """
+    t = Template("ElegantNameCouple")
+    _lt_ctrl(t, width=0.42)
+    # 区切りは文字で置かない。Playfair Display に ◆ がなく豆腐になる。
+    # フォントを替えてもユーザーが差し替えたときに同じ問題が出るので、
+    # 図形で描く。
+    nm, sb = add_lt_text(t, name="Akira        Reina", sub="Waltz")
+    rule = add_lt_rule(t)
+    div = add_couple_divider(t)
+    finish_lt(t, [(nm, None), (sb, None),
+                  (div, "Ctrl.ShowAccent"),
+                  (rule, "Ctrl.ShowAccent")], couple=True)
+    return "51 Name Couple", t.render()
+
+
+def name_plate():
+    """半透明の帯を敷く型。明るい会場で罫線だけだと読めないとき用。"""
+    t = Template("ElegantNamePlate")
+    _lt_ctrl(t, plate=0.45)
+    nm, sb = add_lt_text(t)
+    plate = add_lt_plate(t)
+    rule = add_lt_rule(t)
+    finish_lt(t, [(plate, "Ctrl.A2*Ctrl.B2"), (nm, None), (sb, None),
+                  (rule, "Ctrl.ShowAccent")], plate=True)
+    return "52 Name Plate", t.render()
+
+
+def name_script():
+    """氏名を筆記体で。ウェディング寄り。"""
+    t = Template("ElegantNameScript")
+    _lt_ctrl(t)
+    nm, sb = add_lt_text(t, name_size=0.062)
+    t.tools["NameText"].fields["Inputs"]["Font"] = I("Snell Roundhand")
+    rule = add_lt_rule(t)
+    finish_lt(t, [(nm, None), (sb, None),
+                  (rule, "Ctrl.ShowAccent")])
+    return "53 Name Script", t.render()
+
+
 BUILDERS = [
     sprig_large,
     sprig_lower_third,
@@ -635,6 +727,10 @@ BUILDERS = [
     logo_slide,
     logo_cinematic,
     logo_street,
+    name_simple,
+    name_couple,
+    name_plate,
+    name_script,
 ]
 
 

@@ -45,6 +45,8 @@ def parse_args(argv):
     p.add_argument("--subdiv-z", type=int, default=60)
     p.add_argument("--pleats", type=int, default=9)
     p.add_argument("--still", type=int, default=0, help="この 1 フレームだけ書き出す")
+    p.add_argument("--smooth", type=float, default=3.0,
+                   help="揺れをならす強さ（フレーム）。0 でシミュレーションのまま")
     p.add_argument("--panel-h", type=float, default=None,
                    help="幕の丈。裾が画面に入ると振れて目立つので長めに取る")
     p.add_argument("--air-damp", type=float, default=7.0,
@@ -76,6 +78,7 @@ def parse_args(argv):
 
 PANEL_W = 3.9  # 1 枚の幅
 PANEL_H = 6.7  # 丈（--panel-h で上書き）
+VIEW_H = 5.3  # 画面に写る高さ。丈とは別にする
 # 丈は余裕を持って長く取る。短いと自由な裾が画面の下側に入ってきて、
 # 開くときにスカートのように振れる。これが「下がバタバタする」の正体で、
 # 布を硬くしても減衰を上げても直らない（どちらも実測して悪化した）。
@@ -476,7 +479,7 @@ def make_gold() -> bpy.types.Material:
 
 def val_shrink(x: float, z: float):
     """飾り幕を手前へ出したぶん、見かけの大きさが変わらないよう縮める。"""
-    cam_z = TOP_Z - PANEL_H * 0.52
+    cam_z = TOP_Z - VIEW_H * 0.52
     dist = (PANEL_W - OVERLAP) / (18.0 / CAM_LENS)
     k = (dist + VAL_Y) / dist
     return x * k, cam_z + (z - cam_z) * k
@@ -894,8 +897,10 @@ def setup_scene(args):
     # 幕の全幅 (PANEL_W*2 - OVERLAP*2) が 16:9 の横幅に収まる距離に引く
     half_w = PANEL_W - OVERLAP
     dist = half_w / math.tan(math.atan(18.0 / cam_data.lens))
-    # 画面の上端が吊り元より下、下端が裾より上に来る高さに置く
-    cam.location = (0.0, -dist, TOP_Z - PANEL_H * 0.52)
+    # 画角は丈ではなく VIEW_H で決める。ここを丈に紐づけると、
+    # 裾を画面の外に出すために丈を伸ばしたときにカメラまで下がって、
+    # 上の飾り幕が画面から外れてしまう。
+    cam.location = (0.0, -dist, TOP_Z - VIEW_H * 0.52)
     cam.rotation_euler = (math.radians(90), 0, 0)
     bpy.context.collection.objects.link(cam)
     scene.camera = cam
@@ -927,6 +932,87 @@ def setup_scene(args):
         LOOK["rake"] * 0.83, (1.00, 0.84, 0.80), 30, blend=0.75, soft=0.10,
     )
     return scene
+
+
+
+def freeze_flutter(objs, frames, sigma):
+    """布の動きを時間方向にならして、細かい揺れを消す。
+
+    布シミュレーションはひだの形を作るのには要るが、そのぶん必ず
+    細かい揺れが乗る。減衰を上げても硬さを上げても、揺れより先に
+    ひだが壊れる（どちらも実測した）。
+
+    そこで、焼いた結果を頂点ごとに時間方向でならす。ひだの形は
+    フレーム間でほとんど変わらないので残り、速く振れている成分だけが
+    消える。sigma を上げるほど静かになり、0 でシミュレーションのまま。
+
+    戻り値は {オブジェクト: フレームごとの座標} で、描画の前に
+    フレームごとに書き戻して使う。
+    """
+    import math as _m
+
+    if sigma <= 0:
+        return {}
+
+    tracks = {obj: [] for obj in objs}
+    for f in range(1, frames + 1):
+        bpy.context.scene.frame_set(f)
+        # デプスグラフはフレームごとに取り直す。外で 1 回取ったものを
+        # 使い回すと布が進まず、どのフレームも同じ形になる。
+        dg = bpy.context.evaluated_depsgraph_get()
+        for obj in objs:
+            ev = obj.evaluated_get(dg)
+            me = ev.to_mesh()
+            if len(me.vertices) != len(obj.data.vertices):
+                raise RuntimeError(
+                    f"{obj.name}: 評価後の頂点数が元と違う "
+                    f"({len(me.vertices)} != {len(obj.data.vertices)})。"
+                    "面を増やす修飾子があると書き戻せない")
+            co = [0.0] * (len(me.vertices) * 3)
+            me.vertices.foreach_get("co", co)
+            tracks[obj].append(co)
+            ev.to_mesh_clear()
+
+    # 重みは片側 2.5σ まで取れば十分。端はフレーム数で打ち切る。
+    half = max(1, int(_m.ceil(sigma * 2.5)))
+    w = [_m.exp(-0.5 * (d / sigma) ** 2) for d in range(-half, half + 1)]
+
+    out = {}
+    for obj, series in tracks.items():
+        n = len(series)
+        size = len(series[0])
+        smoothed = []
+        for i in range(n):
+            acc = [0.0] * size
+            tot = 0.0
+            for k, weight in enumerate(w):
+                j = i + k - half
+                if j < 0 or j >= n:
+                    continue
+                src = series[j]
+                tot += weight
+                for v in range(size):
+                    acc[v] += src[v] * weight
+            smoothed.append([a / tot for a in acc])
+        out[obj] = smoothed
+    return out
+
+
+def apply_frozen(frozen, frame):
+    """ならした座標をその フレーム の形としてメッシュに書き戻す。
+
+    開く動きはシェイプキーで作っているので、基本メッシュの頂点に
+    書いても表示には出ない。シェイプキーのほうに書く必要がある。
+    """
+    for obj, series in frozen.items():
+        idx = min(max(frame - 1, 0), len(series) - 1)
+        co = series[idx]
+        keys = obj.data.shape_keys
+        if keys:
+            for kb in keys.key_blocks:
+                kb.data.foreach_set("co", co)
+        obj.data.vertices.foreach_set("co", co)
+        obj.data.update()
 
 
 def main():
@@ -970,12 +1056,36 @@ def main():
     except Exception as exc:  # 失敗しても逐次評価で描けるので止めない
         print(f"[curtain] bake skipped: {exc}")
 
+    # 揺れを消す。焼いた結果を時間方向にならして、布の修飾子を外す。
+    cloth_objs = [o for o in bpy.data.objects
+                  if any(m.type == "CLOTH" for m in o.modifiers)]
+    frozen = freeze_flutter(cloth_objs, args.frames, args.smooth)
+    if frozen:
+        for o in cloth_objs:
+            for m in [m for m in o.modifiers if m.type == "CLOTH"]:
+                o.modifiers.remove(m)
+            # シェイプキーのアニメーションも外す。ならした座標には
+            # 開いた形がもう入っているので、重ねると二重に動く。
+            if o.data.shape_keys:
+                o.data.shape_keys.animation_data_clear()
+                for kb in o.data.shape_keys.key_blocks:
+                    kb.value = 0.0
+        print(f"[curtain] 揺れをならした: {len(frozen)} 体, sigma={args.smooth}")
+
     if args.still:
         # 1 枚だけ見るときも、布の状態はその手前まで進めないと出ない
         for f in range(1, args.still + 1):
             scene.frame_set(f)
+        apply_frozen(frozen, args.still)
         scene.render.filepath = os.path.join(out, f"still_{args.still:04d}")
         bpy.ops.render.render(write_still=True)
+    elif frozen:
+        # ならした形はフレームごとに書き戻すので、1 枚ずつ描く
+        for f in range(1, args.frames + 1):
+            scene.frame_set(f)
+            apply_frozen(frozen, f)
+            scene.render.filepath = os.path.join(out, f"curtain_{f:04d}")
+            bpy.ops.render.render(write_still=True)
     else:
         bpy.ops.render.render(animation=True)
 

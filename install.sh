@@ -74,8 +74,8 @@ cat <<'MSG'
   タイムラインに置いて、Inspector で文字・装飾のモチーフ・In/Out を変えます。
 
 重ねるエフェクト
-  Effects ライブラリ > Generators > Elegant Dance に 5 種類出ます。
-  赤い幕（10 Curtain Reveal）もここにあります。
+  Effects ライブラリ > Generators > Elegant Dance に 12 種類出ます。
+  赤い幕（10）、重ねるエフェクト（20番台）、ロゴ（30〜40番台）です。
   映像やタイトルの上のトラックに置き、合成モードを Screen か Add に
   してください。Amount / Size / Speed / Color を変えられます。
 

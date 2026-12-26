@@ -18,9 +18,12 @@
 Inspector への公開は `InstanceInput { SourceOp, Source = "Clip" }` でよい。
 
 2 つめ。静止画 1 枚を読んだ Loader は、既定では有効範囲が 0〜1 フレーム
-しかない。`GlobalOut` と `HoldLastFrame` を伸ばさないと、1 フレーム目の
-あとはすべて真っ黒になる。こちらは本物の Input だが、値として書くと
-Resolve が読み込み時に 0 に戻してしまうので、式で与える。
+しかなく、2 フレーム目から先が真っ黒になる。伸ばすには Clips テーブルの
+`GlobalEnd` と `ExtendLast` を使う。`Inputs` に `GlobalOut` や
+`HoldLastFrame` を書く手もあるように見えて、実際スクリプトから実行時に
+設定すると効くのだが、.setting に書くと Resolve が落ちる。出荷テンプレート
+417 本にその例は 1 つもない。実行時に通ることと、ファイルに書いてよいことは
+別だった。
 `setting:/` はその .setting からの相対パスで、.drfx に同梱した仮ロゴを
 既定値にできる。
 
@@ -60,13 +63,17 @@ def logo_clip(filename=PLACEHOLDER, fmt="PNGFormat"):
                     "TrimIn": 0,
                     "TrimOut": 0,
                     "ExtendFirst": 0,
-                    "ExtendLast": 0,
+                    # 静止画 1 枚でも尺いっぱい保たせる。範囲の指定は
+                    # Clips 側でやる。Loader の Inputs に GlobalOut などを
+                    # 書く例は出荷テンプレート 417 本に 1 つもなく、
+                    # 書くと Resolve が落ちる。
+                    "ExtendLast": 1200,
                     "Loop": 1,
                     "AspectMode": 0,
                     "Depth": 0,
                     "TimeCode": 0,
                     "GlobalStart": 0,
-                    "GlobalEnd": 0,
+                    "GlobalEnd": 1200,
                 }
             ),
         )
@@ -78,20 +85,8 @@ def add_logo_loader(t, name="Logo", *, ctrl="Ctrl", pos=(-900, 0)):
     t.tool(
         name,
         "Loader",
-        {
-            # PNG はアルファが乗算済みなので、ここで戻さないと縁が暗くなる
-            "Clip1.PNGFormat.PostMultiply": I(1),
-            # 静止画 1 枚の Loader は、既定では 0〜1 フレームしか有効範囲が
-            # ない。ここを伸ばさないと 1 フレーム目以外は真っ黒になる。
-            # GlobalIn/Out・HoldLastFrame・Loop はどれも本物の Input なので
-            # Clip と違って Inputs に書いてよい。
-            # 値として書くと Resolve が読み込み時に 0 に戻してしまう。
-            # 式にすると上書きされない。
-            "GlobalIn": I(expr="0"),
-            "GlobalOut": I(expr="20000"),
-            "HoldLastFrame": I(expr="20000"),
-            "Loop": I(1),
-        },
+        # PNG はアルファが乗算済みなので、ここで戻さないと縁が暗くなる
+        {"Clip1.PNGFormat.PostMultiply": I(1)},
         pos=pos,
         Clips=logo_clip(),
     )
@@ -280,14 +275,19 @@ def add_shine(t, logo_xf, *, ctrl="Ctrl", stage=1, pos=(-600, 200)):
         },
         pos=pos,
     )
+    # ロゴの形で切り抜く。EffectMask に通常の画像をつなぐのは誤りで、
+    # 出荷テンプレートでも EffectMask にはマスクツールしかつないでいない。
+    # つないでも Fusion は黙って無視し、MultiplyByMask を立てていると
+    # 何も出なくなる。Merge の Operator = "In" なら、背景のアルファが
+    # ある所にだけ前景を残せる。
     cut = "ShineCut"
     t.tool(
         cut,
-        "BrightnessContrast",
+        "Merge",
         {
-            "Input": I(op=band),
-            "EffectMask": I(op=logo_xf),
-            "MultiplyByMask": I(1),
+            "Background": I(op=logo_xf),
+            "Foreground": I(op=band),
+            "Operator": I(__import__("engine").fuid("In")),
         },
         pos=(pos[0] + 110, pos[1]),
     )
@@ -436,18 +436,19 @@ def add_split(t, logo_xf, *, ctrl="Ctrl", amount=0.022, pos=(-600, 260)):
             {"Input": I(op=logo_xf), "Center": I(expr=f"Point(0.5+{sign}*{d}, 0.5)")},
             pos=(pos[0], pos[1] + 70 * sign),
         )
+        # 色をかけるのは ColorGain。ColorCorrector の Tint 系は入力名が
+        # 違っていて、出荷テンプレートにも前例がない。
+        # 1 に近づけるほど素の色に戻るので、寄り集まるにつれ色が抜ける。
+        mix = f"(1-{ctrl}.A0)"
         t.tool(
             f"{nm}Col",
-            "ColorCorrector",
+            "ColorGain",
             {
                 "Input": I(op=nm),
-                "ColorRanges": I(0),
-                "MasterRGBGain": I(1),
-                "MasterRGBGamma": I(1),
-                "TintColor.Red": I(col[0]),
-                "TintColor.Green": I(col[1]),
-                "TintColor.Blue": I(col[2]),
-                "Tint": I(expr=f"0.85*(1-{ctrl}.A0)"),
+                "LockRGB": I(0),
+                "GainRed": I(expr=f"1-{1 - col[0]:.4f}*{mix}"),
+                "GainGreen": I(expr=f"1-{1 - col[1]:.4f}*{mix}"),
+                "GainBlue": I(expr=f"1-{1 - col[2]:.4f}*{mix}"),
             },
             pos=(pos[0] + 110, pos[1] + 70 * sign),
         )
