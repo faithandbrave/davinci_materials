@@ -354,14 +354,10 @@ TOut = clamp((comp.RenderEnd - time)    / (OutPct/100 * DUR))
 | `lowerthirds.py` | 名前テロップ |
 | `cinematic.py` | シネマ系タイトル |
 | `credits.py` | エンドロール、章扉、バッジ |
-| `tools/check_templates.py` | Resolve に入れる前にテンプレートを検査する |
-| `tools/measure_swing.py` | 幕の裾の横揺れを測る |
-| `lowerthirds.py` | 名前テロップ |
-| `cinematic.py` | シネマ系タイトル |
-| `credits.py` | エンドロール、章扉、バッジ |
 | `lyrics.py` | キネティックタイポ |
 | `transitions.py` | トランジション |
 | `tools/check_templates.py` | Resolve に入れる前にテンプレートを検査する |
+| `tools/check_previews.py` | 書き出した確認用動画が何かを描いているか見る |
 | `tools/measure_swing.py` | 幕の裾の横揺れを測る |
 | `tools/preview_motifs.py` | モチーフの形だけを PNG に描いて確かめる |
 
@@ -458,6 +454,10 @@ python3 tools/render_previews.py --only 01 05 # 名前の頭で絞る
 ```
 
 テンプレートごとに 1 本ずつ `preview/clips/` に書き出す。まとめて 1 本にすると、どこが何番か探すのに巻き戻すことになる。分けておけば直したものだけ見直せる。
+
+書き出したあと `python3 tools/check_previews.py` を通すと、真っ黒のまま終わるものと、逆に画面を覆い尽くすものを拾える。38 本を目で全部見ると見落とす。
+
+このときフレームは時刻を指定して取り出すこと。`select` フィルタで間引くと、うまく効かなかったときに先頭フレームだけが出てくる。素材はどれも先頭が透明なので、全部「真っ黒」と報告されて意味がなくなる（実際に一度それで 26 本を異常だと誤判定した）。
 
 `preview/` は Git では追跡しない。コンタクトシートは `preview/sheets/` に置いてある。
 
