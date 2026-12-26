@@ -71,5 +71,11 @@ def main(pattern="preview/clips/*.mp4"):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else
-                  "preview/clips/*.mp4"))
+    arg = sys.argv[1] if len(sys.argv) > 1 else "preview/clips/*.mp4"
+    # ディレクトリを渡されたら、その中の mp4 を見る。
+    # 以前はパターンとしてしか扱わず、ディレクトリを渡すと
+    # 1 文字ずつ名前として扱って「読めない」と報告していた。
+    # 気になるもの 1 件と出るので、本物の不具合と見分けがつかない。
+    if os.path.isdir(arg):
+        arg = os.path.join(arg, "*.mp4")
+    sys.exit(main(arg))
