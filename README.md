@@ -116,7 +116,7 @@ SNS 向けの縦型でもそのまま使える。シェイプ座標はフレー�
 | 段 | コマンド | 内容 |
 |---|---|---|
 | 1 | `tools/install_fonts.sh` | Didot・Snell Roundhand・ヒラギノ明朝を確認する。どれも macOS 標準なので通常は何もしない |
-| 2 | `python3 build.py` | `.setting` を生成して Resolve のテンプレート置き場へ直接書く |
+| 2 | `python3 build.py` | `.setting` を生成して Resolve のテンプレート置き場へ直接書く。`--fonts win` で Windows 標準の書体に替えられる |
 | 3 | `python3 tools/make_drfx.py` | 配布用の `.drfx` を作る（人に渡すときだけ） |
 
 テンプレートの入れ先:

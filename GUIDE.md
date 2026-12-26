@@ -96,7 +96,7 @@ Effects ライブラリの 3 か所に **Elegant Dance** として並ぶ。
 >
 > ロゴ・重ねるエフェクト・トランジション・赤い幕は文字を使わないので、そのまま動く。
 >
-> 近い印象になる Windows の書体は、セリフ体なら Georgia か Constantia、筆記体なら Segoe Script。Google Fonts の **Playfair Display** と **Great Vibes** を入れると、Mac で作ったものにいちばん近くなる。
+> **Windows 版のパッケージがある。** `Elegant Dance (Windows).drfx` を使えば、Georgia・Segoe Script・游明朝（すべて Windows 標準）で組まれているので、そのまま文字が出る。
 
 別の書体にしたいときは Inspector の Font を変える。**Playfair Display**（<https://fonts.google.com/specimen/Playfair+Display>）に替えると、やや現代的な印象になる。フォントを新しく入れたあとは Resolve を再起動すること。起動中に入れたものは一覧に出ない。
 

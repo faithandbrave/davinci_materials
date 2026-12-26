@@ -95,6 +95,8 @@ from overlays import (
 )
 from parts import (
     SOFT_GOLD,
+    font,
+    use_fonts,
     WARM_WHITE,
     add_canvas,
     add_curtain_halves,
@@ -795,7 +797,7 @@ def name_script():
     t = Template("ElegantNameScript")
     _lt_ctrl(t)
     nm, sb = add_lt_text(t, name_size=0.062)
-    t.tools["NameText"].fields["Inputs"]["Font"] = I("Snell Roundhand")
+    t.tools["NameText"].fields["Inputs"]["Font"] = I(font("script")[0])
     rule = add_lt_rule(t)
     finish_lt(t, [(nm, None), (sb, None),
                   (rule, "Ctrl.ShowAccent")])
@@ -1298,7 +1300,11 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", type=Path, default=None,
                     help="Edit/ 相当のディレクトリ。省略すると Resolve の置き場所")
+    ap.add_argument("--fonts", default="mac", choices=("mac", "win"),
+                    help="書体の組。Fusion は無いフォントを代替表示せず "
+                         "何も描かないので、配る相手の環境に合わせる")
     args = ap.parse_args()
+    use_fonts(args.fonts)
     root = args.out or DEFAULT_ROOT
 
     for build in BUILDERS:

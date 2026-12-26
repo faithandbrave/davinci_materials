@@ -31,6 +31,38 @@ from fusionfmt import Table
 #: テンプレートを設計したときの画面アスペクト（16:9）。
 ASPECT = 16 / 9
 
+#: 書体の組。macOS と Windows で標準の書体が違うので切り替えられるようにする。
+#: Fusion は無いフォントを代替表示せず何も描かないので、相手の環境に
+#: 実在する名前でなければ真っ黒になる。
+FONTS = {
+    "mac": {
+        "serif": ("Didot", "Regular"),
+        "script": ("Snell Roundhand", "Regular"),
+        "jp": ("Hiragino Mincho ProN", "W6"),
+    },
+    "win": {
+        # Windows 標準。Georgia は Mac にもあるので、迷ったらこちらでもよい
+        "serif": ("Georgia", "Regular"),
+        "script": ("Segoe Script", "Regular"),
+        "jp": ("Yu Mincho", "Demibold"),
+    },
+}
+
+#: いま使う組。build.py が切り替える。
+FONT_SET = "mac"
+
+
+def font(kind: str):
+    """(フォント名, スタイル) を返す。"""
+    return FONTS[FONT_SET][kind]
+
+
+def use_fonts(name: str) -> None:
+    global FONT_SET
+    if name not in FONTS:
+        raise ValueError(f"知らない書体の組: {name}")
+    FONT_SET = name
+
 #: 既定の文字色。温かみのあるオフホワイト（シャンパン寄り）。
 WARM_WHITE = (0.961, 0.937, 0.890)
 #: 既定の装飾色。やや沈ませた金。
@@ -204,9 +236,9 @@ def add_two_line_text(
     ctrl="Ctrl",
     script_text="Shall We Dance?",
     main_text="The Dance Party",
-    script_font="Snell Roundhand",
+    script_font=None,
     script_style="Regular",
-    main_font="Didot",
+    main_font=None,
     main_style="Regular",
     script_size=0.050,
     main_size=0.085,
@@ -226,6 +258,9 @@ def add_two_line_text(
 
     戻り値は (メインの出口ツール名, 筆記体の出口ツール名)。
     """
+    # None なら、いま選ばれている書体の組から取る
+    script_font = script_font or font("script")[0]
+    main_font = main_font or font("serif")[0]
     p = prefix
     main = f"{p}MainText"
     script = f"{p}ScriptText"

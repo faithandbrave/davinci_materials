@@ -20,6 +20,7 @@ from engine import I, Node, Ordered, uc_slider, uc_slider_clamped
 from fusionfmt import Table
 from parts import (
     WARM_WHITE,
+    font,
     add_canvas,
     add_output,
     generator_image_tab,
@@ -104,7 +105,7 @@ def add_lyric_text(t, *, ctrl="Ctrl", text=SAMPLE_LYRIC, size=0.080,
         {
             **generator_image_tab(),
             "StyledText": I(op="LyricFollower", src="StyledText"),
-            "Font": I("Didot"),
+            "Font": I(font("serif")[0]),
             "Style": I("Regular"),
             "Size": I(size),
             "CharacterSpacingClone": I(expr=f"{ctrl}.Tracking"),

@@ -18,6 +18,7 @@ from __future__ import annotations
 from engine import I, Ordered, uc_check, uc_slider, uc_slider_clamped
 from parts import (
     ASPECT,
+    font,
     SOFT_GOLD,
     WARM_WHITE,
     add_canvas,
@@ -83,7 +84,7 @@ def add_cine_text(t, *, ctrl="Ctrl", title=SAMPLE_TITLE, sub=SAMPLE_SUB,
             {
                 **generator_image_tab(),
                 "StyledText": I(body),
-                "Font": I("Didot"),
+                "Font": I(font("serif")[0]),
                 "Style": I("Regular"),
                 "Size": I(size),
                 "CharacterSpacingClone": I(expr=f"{ctrl}.Tracking*{track}"),

@@ -17,6 +17,7 @@ from __future__ import annotations
 from engine import I, Ordered, uc_check, uc_slider, uc_slider_clamped
 from parts import (
     ASPECT,
+    font,
     SOFT_GOLD,
     WARM_WHITE,
     add_canvas,
@@ -116,9 +117,9 @@ def add_lt_text(t, *, ctrl="Ctrl", name=SAMPLE_NAME, sub=SAMPLE_SUB,
         )
         return nm
 
-    nm = text("NameText", name, name_size, "Didot", "Regular",
+    nm = text("NameText", name, name_size, *font("serif"),
               y_name, 0, pos)
-    sb = text("SubText", sub, sub_size, "Didot", "Regular",
+    sb = text("SubText", sub, sub_size, *font("serif"),
               y_sub, 1, (pos[0], pos[1] + 120))
 
     # 出るときだけ、ごく短く上へ。止まったあとは完全に静止させる

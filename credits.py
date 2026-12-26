@@ -23,6 +23,7 @@ from engine import (
 from fusionfmt import Raw
 from parts import (
     ASPECT,
+    font,
     SOFT_GOLD,
     WARM_WHITE,
     add_canvas,
@@ -78,7 +79,7 @@ def add_credit_roll(t, *, ctrl="Ctrl", body=SAMPLE_CREDITS, size=0.030,
         {
             **generator_image_tab(),
             "StyledText": I(body),
-            "Font": I("Didot"),
+            "Font": I(font("serif")[0]),
             "Style": I("Regular"),
             "Size": I(size),
             "LineSpacing": I(expr=f"{ctrl}.LineHeight"),
@@ -218,9 +219,9 @@ def add_chapter_text(t, *, ctrl="Ctrl", main="第 2 部", sub="PART TWO",
                      pos=(-1200, 0)):
     """章扉。日本語の大きい行と、小さな英字。"""
     r, g, b = WARM_WHITE
-    for nm, body, size, ypos, stage, font, track in (
-        ("ChapMain", main, 0.068, 0.530, 0, "Hiragino Mincho ProN", 1.4),
-        ("ChapSub", sub, 0.020, 0.432, 1, "Didot", 1.6),
+    for nm, body, size, ypos, stage, fnt, track in (
+        ("ChapMain", main, 0.068, 0.530, 0, font("jp"), 1.4),
+        ("ChapSub", sub, 0.020, 0.432, 1, font("serif"), 1.6),
     ):
         t.tool(
             nm,
@@ -228,8 +229,8 @@ def add_chapter_text(t, *, ctrl="Ctrl", main="第 2 部", sub="PART TWO",
             {
                 **generator_image_tab(),
                 "StyledText": I(body),
-                "Font": I(font),
-                "Style": I("W6" if "Hiragino" in font else "Regular"),
+                "Font": I(fnt[0]),
+                "Style": I(fnt[1]),
                 "Size": I(size),
                 "CharacterSpacingClone": I(track),
                 "Red1": I(r), "Green1": I(g), "Blue1": I(b),
@@ -265,7 +266,7 @@ def add_badge(t, *, ctrl="Ctrl", label="WALTZ", pos=(-1200, 0)):
         {
             **generator_image_tab(),
             "StyledText": I(label),
-            "Font": I("Didot"),
+            "Font": I(font("serif")[0]),
             "Style": I("Regular"),
             "Size": I(expr=f"0.022*{ctrl}.BadgeSize"),
             # 隅に置くので、左寄せ・右寄せを Corner に合わせる。
