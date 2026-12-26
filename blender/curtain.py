@@ -69,6 +69,13 @@ PLEAT_AMP = 0.56  # 吊った状態のひだの深さ（--pleat-amp で上書き
 GATHER = 0.21  # 開ききったとき、幅が何倍まで縮むか
 PULL_OUT = 0.14  # 寄せた束を外へ逃がす量。市販の幕素材は左右に脚を残す
 HEM = 0.11  # 裾の折り返し。重りの代わりに生地を二重にする
+#: 右の幕を手前に重ねる量と、その効く幅。
+#: ひだを深くしたぶん、左右の折りが中央で互いを突き抜けていた。
+#: 実物も合わせ目では片方が手前に重なるので、内側の端だけ手前へ出す。
+#: 急に出すと中央に段差の線ができる。ロゴを載せる場所なので、
+#: 浅く・広くかけて、どこが境か分からないようにする。
+LAP_DEPTH = 0.30
+LAP_SPAN = 0.42
 #: 見た目の既定値。--pleat-amp などで上書きできる。
 #: 参考にした素材は谷がほぼ黒まで落ちていて、輝度 30 未満が面積の 83%、
 #: 明暗比 (p95/p05) が 6.7 あった。ここを外すとペラペラに見える。
@@ -110,7 +117,7 @@ PIN_OPEN_SCALE = {0: 1.0, 1: 0.92, 2: 0.78}
 
 # 上部の飾り幕
 VAL_H = 1.30  # 丈
-VAL_DEPTH = 0.46  # 裾の波の深さ
+VAL_DEPTH = 0.16  # 裾の波の深さ。裾飾りと二重になるので浅く
 VAL_SCALLOPS = 7  # 波の数
 VAL_PLEATS = 14  # ひだの数。スカラップの 2 倍にして、山と谷にひだを登録させる
 VAL_PLEAT_AMP = 0.115
@@ -176,8 +183,13 @@ def pleat_depth(u: float, v: float, pleats: int, phase0: float = 0.0) -> float:
         tri = 1.0 - abs(2.0 * g - 1.0)
         shape = -(tri * tri * (3.0 - 2.0 * tri))
 
+    # 中央（内側の端）ほど浅くする。ここにロゴを載せるので、
+    # ひだが立て込んでいると文字が読めない。外側へ行くほど深くして、
+    # 画面の端で布の重さを見せ、中央は静かな面として空ける。
+    calm = 0.42 + 0.58 * min(1.0, u / 0.46) ** 1.4
+
     # 裾ほど深く、本数は減る（低い周波数を混ぜる）
-    depth = 0.78 + 0.62 * v
+    depth = (0.78 + 0.62 * v) * calm
     if v > 0.0:
         lo = math.sin(2 * math.pi * (pleats * 0.62) * u + phase0 * 0.7 + 0.4)
         shape = (1.0 - v * v) * shape + (v * v) * (lo * 0.72)
@@ -270,7 +282,11 @@ def make_panel(name: str, side: int, args) -> bpy.types.Object:
         for ix in range(nx + 1):
             u = ix / nx
             x = x_inner + (x_outer - x_inner) * u
-            verts.append((x, pleat_depth(u, v, pleats, phase0) + y_off, z))
+            lap = 0.0
+            if side > 0 and u < LAP_SPAN:
+                t = 1.0 - u / LAP_SPAN
+                lap = -LAP_DEPTH * t * t * (3.0 - 2.0 * t)
+            verts.append((x, pleat_depth(u, v, pleats, phase0) + y_off + lap, z))
     for iz in range(nz):
         for ix in range(nx):
             a = iz * (nx + 1) + ix
@@ -393,102 +409,92 @@ def valance_hem(u: float, half: float, base: float):
     return x, y, z
 
 
-def make_fringe(valance, args, cords=900, length=0.125):
-    """飾り幕の裾に下がる金のブリオンフリンジ。
+#: 裾飾りの山の数と深さ。参考にした劇場幕は、房の房毛ではなく
+#: 山型のタブが等間隔に並び、その頂点に小さな房が下がっている。
+DAG_COUNT = 21
+DAG_DEPTH = 0.26
+DAG_BRAID = 0.012
 
-    劇場の緞帳で、誰が見ても高級だと分かる唯一の記号がこれ。全フレームに
-    写り続けるうえ、波形の谷の継ぎ目も隠してくれる。
 
-    1 本ずつ物理計算すると重いので、静的な房として作って
-    Surface Deform で飾り幕に貼り付け、布と一緒に動かす。
+def make_dags(valance, args):
+    """飾り幕の裾に並ぶ山型のタブ。
+
+    糸を垂らしたブリオンフリンジは、近くで見ると毛羽立って見えて
+    中央の映像から視線を奪う。実際の劇場幕は、縁取りした三角のタブが
+    等間隔に並ぶ形（ダグドエッジ）で、輪郭がはっきりしている。
     """
     half = PANEL_W - OVERLAP + VAL_MARGIN
     base = TOP_Z + 0.32 - VAL_H
-    rnd = random.Random(4517)
 
-    verts, faces = [], []
-    radius = 0.0055
-    for i in range(cords):
-        u = (i + 0.5) / cords
-        x, y, z = valance_hem(u, half, base)
-        drop = length * rnd.uniform(0.86, 1.14)
-        tilt = math.radians(rnd.uniform(-7.0, 7.0))
-        sway = math.radians(rnd.uniform(2.0, 9.0))
-        tipx = x + drop * math.sin(tilt)
-        tipy = y + drop * math.sin(sway)
-        tipz = z - drop * math.cos(tilt)
-        n = len(verts)
-        for k in range(5):
-            a = 2 * math.pi * k / 5
-            verts.append((x + radius * math.cos(a), y + radius * math.sin(a), z))
-        verts.append((tipx, tipy, tipz))
-        for k in range(5):
-            faces.append((n + k, n + (k + 1) % 5, n + 5))
+    cloth_v, cloth_f = [], []
+    apexes = []
 
-    mesh = bpy.data.meshes.new("Fringe")
-    mesh.from_pydata(verts, [], faces)
-    mesh.validate()
-    mesh.update()
-    for poly in mesh.polygons:
-        poly.use_smooth = True
-    obj = bpy.data.objects.new("Fringe", mesh)
-    bpy.context.collection.objects.link(obj)
+    for i in range(DAG_COUNT):
+        u0 = i / DAG_COUNT
+        u1 = (i + 1) / DAG_COUNT
+        um = (u0 + u1) / 2
+        x0, y0, z0 = valance_hem(u0, half, base)
+        x1, y1, z1 = valance_hem(u1, half, base)
+        xm, ym, zm = valance_hem(um, half, base)
+        ax, ay, az = xm, ym - 0.012, zm - DAG_DEPTH
+        apexes.append((ax, ay, az))
 
-    mod = obj.modifiers.new("Follow", "SURFACE_DEFORM")
-    mod.target = valance
-    try:
-        with bpy.context.temp_override(object=obj, active_object=obj,
-                                       selected_objects=[obj]):
-            bpy.ops.object.surfacedeform_bind(modifier="Follow")
-    except Exception as exc:
-        print(f"[curtain] fringe bind 失敗、静止のまま続行: {exc}")
-    return obj
+        n = len(cloth_v)
+        cloth_v += [(x0, y0, z0), (x1, y1, z1), (ax, ay, az)]
+        cloth_f.append((n, n + 1, n + 2))
+
+    objs = []
+    for name, verts, faces in (("Dags", cloth_v, cloth_f),):
+        mesh = bpy.data.meshes.new(name)
+        mesh.from_pydata(verts, [], faces)
+        mesh.validate()
+        mesh.update()
+        obj = bpy.data.objects.new(name, mesh)
+        bpy.context.collection.objects.link(obj)
+        mod = obj.modifiers.new("Follow", "SURFACE_DEFORM")
+        mod.target = valance
+        try:
+            with bpy.context.temp_override(object=obj, active_object=obj,
+                                           selected_objects=[obj]):
+                bpy.ops.object.surfacedeform_bind(modifier="Follow")
+        except Exception as exc:
+            print(f"[curtain] {name} bind 失敗: {exc}")
+        objs.append(obj)
+    return objs[0], apexes
 
 
-def make_tassels(valance, args, length=0.20):
-    """波形の谷ごとに下がる房飾り。
+def make_tassels(valance, args, points=None, length=0.16, head_r=0.019):
+    """タブの頂点ごとに下がる小さな房。
 
-    谷の継ぎ目は sin の折り返しで微分が不連続になり、どうしても角が出る。
-    実物はそこに必ず房を下げて隠してある。
+    大きく明るいと中央の映像より目立つので、形が分かる最小限に留める。
     """
-    half = PANEL_W - OVERLAP + VAL_MARGIN
-    base = TOP_Z + 0.32 - VAL_H
     rnd = random.Random(99)
     verts, faces = [], []
-
-    for s_i in range(VAL_SCALLOPS + 1):
-        u = s_i / VAL_SCALLOPS
-        u = min(max(u, 0.002), 0.998)
-        x, y, z = valance_hem(u, half, base)
-        head_r, head_h = 0.030, 0.050
+    for (x, y, z) in points or []:
+        head_h = head_r * 1.7
         n0 = len(verts)
-        # 房の頭。潰した球の代わりに、輪を 3 段積む
-        rings = ((0.55, 0.0), (1.0, -head_h * 0.45), (0.42, -head_h))
-        for rr, dz in rings:
-            for k in range(10):
-                a = 2 * math.pi * k / 10
-                verts.append(
-                    (x + head_r * rr * math.cos(a),
-                     y + head_r * rr * math.sin(a), z + dz)
-                )
+        for rr, dz in ((0.55, 0.0), (1.0, -head_h * 0.45), (0.42, -head_h)):
+            for k in range(8):
+                a = 2 * math.pi * k / 8
+                verts.append((x + head_r * rr * math.cos(a),
+                              y + head_r * rr * math.sin(a), z + dz))
         for r in range(2):
-            for k in range(10):
-                a0 = n0 + r * 10 + k
-                a1 = n0 + r * 10 + (k + 1) % 10
-                faces.append((a0, a1, a1 + 10, a0 + 10))
-        # 房のスカート
+            for k in range(8):
+                a0 = n0 + r * 8 + k
+                a1 = n0 + r * 8 + (k + 1) % 8
+                faces.append((a0, a1, a1 + 8, a0 + 8))
         skirt_top = z - head_h
-        for j in range(26):
-            a = 2 * math.pi * j / 26
-            rr = head_r * 0.80
-            sx = x + rr * math.cos(a)
-            sy = y + rr * math.sin(a)
-            drop = length * rnd.uniform(0.82, 1.0)
+        for j in range(14):
+            a = 2 * math.pi * j / 14
+            rr = head_r * 0.8
+            sx, sy = x + rr * math.cos(a), y + rr * math.sin(a)
+            drop = length * rnd.uniform(0.85, 1.0)
             m = len(verts)
             verts.append((sx, sy, skirt_top))
-            verts.append((sx * 1.02, sy * 1.02, skirt_top - drop * 0.55))
-            verts.append((sx * 0.96, sy * 0.96, skirt_top - drop))
+            verts.append((sx, sy, skirt_top - drop * 0.55))
+            verts.append((sx, sy, skirt_top - drop))
             faces.append((m, m + 1, m + 2, m))
+
     mesh = bpy.data.meshes.new("Tassels")
     mesh.from_pydata(verts, [], faces)
     mesh.validate()
@@ -497,7 +503,6 @@ def make_tassels(valance, args, length=0.20):
         poly.use_smooth = True
     obj = bpy.data.objects.new("Tassels", mesh)
     bpy.context.collection.objects.link(obj)
-
     mod = obj.modifiers.new("Follow", "SURFACE_DEFORM")
     mod.target = valance
     try:
@@ -505,7 +510,7 @@ def make_tassels(valance, args, length=0.20):
                                        selected_objects=[obj]):
             bpy.ops.object.surfacedeform_bind(modifier="Follow")
     except Exception as exc:
-        print(f"[curtain] tassel bind 失敗、静止のまま続行: {exc}")
+        print(f"[curtain] tassel bind 失敗: {exc}")
     return obj
 
 
@@ -837,8 +842,9 @@ def main():
         valance.data.materials.append(val_mat)
         if not args.no_trim:
             gold = make_gold()
-            make_fringe(valance, args).data.materials.append(gold)
-            make_tassels(valance, args).data.materials.append(gold)
+            dags, apexes = make_dags(valance, args)
+            dags.data.materials.append(val_mat)
+            make_tassels(valance, args, apexes).data.materials.append(gold)
 
     out = os.path.abspath(args.out)
     os.makedirs(out, exist_ok=True)
