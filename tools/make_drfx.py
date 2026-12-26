@@ -53,8 +53,6 @@ THUMB_MOTIF = {
     "05 Wreath": 2,
 }
 #: Generators は Titles と入れ方の API が違う
-#: トランジションはタイムラインへの入れ方が違う（AddTransition）ので、
-#: いまのサムネイル生成では作れない。Resolve の既定の絵が出る。
 GENERATORS = {"10", "20", "21", "22", "23", "30", "31", "32",
               "35", "36", "40", "41", "60"}
 
@@ -83,7 +81,20 @@ def build_settings(stage: str):
     return dest
 
 
-def grab_thumb(proj, template, motif, workdir):
+def kind_of(folder: str) -> str:
+    """置き場所から種類を決める。
+
+    番号の一覧を手で持つと、テンプレートを足したときに必ず入れ忘れる。
+    実際にどのフォルダへ書かれたかで判断する。
+    """
+    parts = os.path.normpath(folder).split(os.sep)
+    for k in ("Titles", "Generators", "Transitions"):
+        if k in parts:
+            return k
+    return "Titles"
+
+
+def grab_thumb(proj, template, motif, workdir, kind="Titles"):
     """テンプレートの 1 フレームを PNG で書き出して、そのパスを返す。"""
     mp = proj.GetMediaPool()
     for i in range(proj.GetTimelineCount(), 0, -1):
@@ -91,7 +102,16 @@ def grab_thumb(proj, template, motif, workdir):
         if tl:
             mp.DeleteTimelines([tl])
     tl = mp.CreateEmptyTimeline("THUMB")
-    if template.split()[0] in GENERATORS:
+    if kind == "Transitions":
+        # トランジションは単体では置けない。クリップを 2 本並べて、
+        # そのあいだに挟む。切り替わりの途中を 1 枚撮る。
+        tl.InsertFusionGeneratorIntoTimeline("25 Backdrop")
+        tl.InsertFusionTitleIntoTimeline("70 Cinematic Center")
+        first = tl.GetItemListInTrack("video", 1)[0]
+        item = first.AddTransition({"type": template, "category": "fusion",
+                                    "position": "end", "alignment": "center",
+                                    "duration": 24})
+    elif kind == "Generators":
         item = tl.InsertFusionGeneratorIntoTimeline(template)
     else:
         item = tl.InsertFusionTitleIntoTimeline(template)
@@ -105,7 +125,9 @@ def grab_thumb(proj, template, motif, workdir):
             ctrl.SetInput("Motif", motif)
 
     start = tl.GetStartFrame()
-    frame = start + THUMB_FRAME
+    # トランジションは継ぎ目（120 フレーム目）の真ん中を撮る。
+    # 頭を撮っても切り替わる前の絵しか写らない。
+    frame = start + (120 if kind == "Transitions" else THUMB_FRAME)
     proj.SetCurrentTimeline(tl)
     proj.DeleteAllRenderJobs()
     proj.SetCurrentRenderFormatAndCodec("png", "RGB16")
@@ -176,7 +198,8 @@ def main():
                 for name, folder in items:
                     for f in glob.glob(os.path.join(work, "*.png")):
                         os.remove(f)
-                    png = grab_thumb(proj, name, THUMB_MOTIF.get(name), work)
+                    png = grab_thumb(proj, name, THUMB_MOTIF.get(name), work,
+                                     kind_of(folder))
                     if png:
                         write_thumbs(png, folder, name)
                         print(f"  サムネイル: {name}")

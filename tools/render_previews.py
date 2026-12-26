@@ -64,10 +64,22 @@ JOBS = [
     ("91 Dance Badge", None, "91_badge"),
 ]
 
-#: Generators は InsertFusionGeneratorIntoTimeline で入れる。
-#: Titles と API が違うので、名前の頭で振り分ける。
-GENERATORS = {"10", "20", "21", "22", "23", "30", "31", "32",
-              "35", "36", "40", "41", "42", "45", "46", "60"}
+#: テンプレートの種類は、実際に書き出された置き場所で決める。
+#: 番号の一覧を手で持つと、足したときに必ず入れ忘れて黙って失敗する。
+#: （.drfx の生成で実際に 4 本取りこぼした）
+TEMPLATE_ROOT = os.path.expanduser(
+    "~/Library/Application Support/Blackmagic Design/DaVinci Resolve"
+    "/Fusion/Templates/Edit")
+CATEGORY = "Elegant Dance"
+
+
+def kind_of(template: str) -> str:
+    """その名前の .setting がどのフォルダにあるかを見る。"""
+    for k in ("Titles", "Generators", "Transitions"):
+        if os.path.exists(os.path.join(TEMPLATE_ROOT, k, CATEGORY,
+                                       template + ".setting")):
+            return k
+    return "Titles"
 
 
 def connect():
@@ -107,7 +119,11 @@ def render_one(app, proj, template, motif, name, outdir, timeout=900):
     tl = mp.CreateEmptyTimeline(f"PV {name}")
     if tl is None:
         return f"{name}: タイムラインを作れない"
-    if template.split()[0] in GENERATORS:
+    kind = kind_of(template)
+    if kind == "Transitions":
+        # トランジションは単体では置けないので、確認用動画も作らない
+        return f"{name}: トランジションは個別に書き出せない"
+    if kind == "Generators":
         item = tl.InsertFusionGeneratorIntoTimeline(template)
     else:
         item = tl.InsertFusionTitleIntoTimeline(template)
