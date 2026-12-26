@@ -14,6 +14,10 @@ Shape まわりの注意（Resolve 21.2.2 で実際にクラッシュを踏ん�
   `BezierSpline` を経由させること（`shape_polyline` が面倒を見る）。
 * `sDuplicate` の `UsePath` は出荷テンプレートで一例も使われていない。
   葉の配置は Python 側でベジェ曲線を評価して焼き込む。
+* `sRender` を .setting から作ると Auto Resolution が切れた状態 (320x240) で
+  生成される。ドキュメントの既定値 (オン) とは違うので、ジェネレータには必ず
+  `GENERATOR_IMAGE_TAB` を明示的に入れること。入れ忘れるとシェイプが
+  1/12 の大きさで描かれる。
 """
 
 from __future__ import annotations
@@ -30,6 +34,15 @@ ASPECT = 16 / 9
 WARM_WHITE = (0.961, 0.937, 0.890)
 #: 既定の装飾色。やや沈ませた金。
 SOFT_GOLD = (0.847, 0.733, 0.502)
+
+
+def generator_image_tab():
+    """ジェネレータ系ツールの Image タブ。コンプのフレームフォーマットに合わせる。"""
+    return {
+        "UseFrameFormatSettings": I(1),
+        "Width": I(1920),
+        "Height": I(1080),
+    }
 
 
 def fy(dy: float) -> float:
@@ -362,16 +375,16 @@ def add_sprig(
     *,
     ctrl="Ctrl",
     stage=2,
-    length=0.195,
-    rise=0.040,
-    leaf_len=0.040,
-    leaf_wid=0.0145,
-    leaf_angle=36.0,
-    pairs=6,
-    t_from=0.10,
-    t_to=0.96,
-    taper=0.55,
-    stem_width=0.0016,
+    length=0.085,
+    rise=0.018,
+    leaf_len=0.019,
+    leaf_wid=0.0058,
+    leaf_angle=38.0,
+    pairs=7,
+    t_from=0.12,
+    t_to=0.99,
+    taper=0.58,
+    stem_width=0.00085,
     pos=(-760, 150),
 ):
     """葉が左右対になって並ぶ小枝を作り、ShapeTree の出口名を返す。
@@ -476,11 +489,16 @@ def add_laurel_pair(t, *, ctrl="Ctrl", stage=2, y=0.468, pos=(-760, 150), **kw):
         {"Input1": I(op="SprigL"), "Input2": I(op="SprigR")},
         pos=(x + 110, pos[1]),
     )
-    t.tool("OrnRender", "sRender", {"Input": I(op="OrnShapes")}, pos=(x + 220, pos[1]))
+    t.tool(
+        "OrnRender",
+        "sRender",
+        {"Input": I(op="OrnShapes"), **generator_image_tab()},
+        pos=(x + 220, pos[1]),
+    )
     return "OrnRender"
 
 
-def ornament_controls(color=SOFT_GOLD, spread=0.33):
+def ornament_controls(color=SOFT_GOLD, spread=0.235):
     """装飾まわりの UserControl と初期値。"""
     r, g, b = color
     controls = Ordered(

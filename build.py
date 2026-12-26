@@ -57,7 +57,7 @@ def expose_layout_and_anim(t, ctrl="Ctrl", out="OutXf"):
 def expose_ornament(t, ctrl="Ctrl", label="Ornament"):
     t.expose(ctrl, "HdrOrn", label)
     t.expose(ctrl, "OrnOpacity", "Ornament Opacity", default=1)
-    t.expose(ctrl, "OrnSpread", "Ornament Spread", default=0.33)
+    t.expose(ctrl, "OrnSpread", "Ornament Spread", default=0.235)
     t.expose(ctrl, "OrnScale", "Ornament Scale", default=1)
     t.expose(ctrl, "OrnRed", "Ornament Color", group=21, default=SOFT_GOLD[0])
     t.expose(ctrl, "OrnGreen", group=21, default=SOFT_GOLD[1])

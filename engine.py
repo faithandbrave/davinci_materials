@@ -122,17 +122,23 @@ _T_OUT = (
 )
 
 #: 要素ごとの遅らせ量（In の進行 0..1 のうち、どこから動き始めるか）
-STAGE_DELAYS = (0.0, 0.14, 0.30, 0.48)
-#: イージングの強さ（ease-out の指数）。大きいほど最初が速く最後がゆっくり。
-EASE_POWER = 3
+STAGE_DELAYS = (0.0, 0.16, 0.34, 0.52)
 
 
-def _staged(src: str, delay: float, power: int = EASE_POWER) -> str:
+def ease(var: str) -> str:
+    """smootherstep。両端がなめらかに止まるので、上品な動きになる。
+
+    ease-out 系（1-(1-t)^n）は出だしが速すぎて、短い In では一瞬で出きって
+    しまう。t^3(6t^2-15t+10) は始まりも終わりも速度 0 から入る。
+    """
+    return f"({var}^3*(6*{var}^2-15*{var}+10))"
+
+
+def _ramp(src: str, delay: float) -> str:
+    """delay を過ぎてから 0→1 に上がる、イージング前の生の進行値。"""
     if delay <= 0:
-        s = src
-    else:
-        s = f"min(1,max(0,({src}-{delay})/{1 - delay:.4f}))"
-    return f"(1-(1-{s})^{power})"
+        return f"min(1,max(0,{src}))"
+    return f"min(1,max(0,({src}-{delay})/{1 - delay:.4f}))"
 
 
 def ctrl_tool(extra_controls=None, extra_inputs=None, pos=(-330, -110)):
@@ -160,12 +166,15 @@ def ctrl_tool(extra_controls=None, extra_inputs=None, pos=(-330, -110)):
     controls["TIn"] = uc_hidden("TIn")
     controls["TOut"] = uc_hidden("TOut")
 
+    # 生の進行値 (PI/PO) を先に出してから、イージングを別の入力でかける。
+    # 1 つの式に押し込むと smootherstep で 4 回展開されて式が長くなるため。
     for i, d in enumerate(STAGE_DELAYS):
-        controls[f"A{i}"] = uc_hidden(f"A{i}")
-        controls[f"B{i}"] = uc_hidden(f"B{i}")
-        controls[f"E{i}"] = uc_hidden(f"E{i}")
-        inputs[f"A{i}"] = I(expr=_staged("TIn", d))
-        inputs[f"B{i}"] = I(expr=_staged("TOut", d))
+        for key in (f"PI{i}", f"PO{i}", f"A{i}", f"B{i}", f"E{i}"):
+            controls[key] = uc_hidden(key)
+        inputs[f"PI{i}"] = I(expr=_ramp("TIn", d))
+        inputs[f"PO{i}"] = I(expr=_ramp("TOut", d))
+        inputs[f"A{i}"] = I(expr=ease(f"PI{i}"))
+        inputs[f"B{i}"] = I(expr=ease(f"PO{i}"))
         inputs[f"E{i}"] = I(expr=f"A{i}*B{i}")
 
     if extra_controls:
