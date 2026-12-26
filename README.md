@@ -133,6 +133,12 @@ Resolve 21.2.2 で実際に当たったもの。どれも黙って壊れるか�
 
 静的な値を `Polyline` に直接書くと、Fusion のレンダースレッドが SIGSEGV で落ちる。出荷テンプレート（`Templates.drfx`）は例外なく、キーフレームを 1 つだけ持つ `BezierSpline` を経由させている。`parts.shape_polyline` がこれを行う。
 
+書き方に迷ったら、Resolve が同梱しているテンプレートを展開して突き合わせるのが早い。Blackmagic の著作物なのでリポジトリには入れていない。
+
+```sh
+unzip -d /tmp/drfx "/Applications/DaVinci Resolve/DaVinci Resolve.app/Contents/Resources/Fusion/Templates/Templates.drfx"
+```
+
 ### sDuplicate の UsePath は使わない
 
 出荷テンプレート 900 本あまりの中に使用例が 1 つもない。花や葉の配置は Python 側でベジェ曲線を評価して焼き込む。副作用として、ひとつずつ現れる時刻をずらせる。
@@ -185,4 +191,17 @@ Shape ツールの座標はフレーム幅が 1.0 なので、16:9 ならフレ�
 
 ## 確認用の書き出し
 
-`preview/` に書き出す。Git では追跡しない。
+`preview/` に書き出す。Git では追跡しない。コンタクトシートは `preview/sheets/` に置いてある。
+
+## 幕を測る
+
+見た目の印象だけで直すと堂々めぐりになるので、連番を数字で確かめる。
+
+```sh
+python3 tools/measure_curtain.py media/curtain_hd
+```
+
+- **coverage** 頭と尻に何も起きていない区間があるか。ここで冒頭 30 フレームが完全な静止画だと分かった
+- **speed** 開き幅の 1 フレームあたりの増分。一定なら抑揚が画面に出ていない。最大／最小の比が 2 倍に届かないと等速に見える
+- **lag** 内側の縁が抜ける時刻を高さ別に比べる。差が大きいほど裾が遅れて引きずられている。実物の緞帳は 4〜8 フレーム
+- **alpha** 半透明画素の幅と縁の画素値。Blender は**ストレートアルファ**で書くので、Resolve ではクリップ属性の Alpha Mode を Straight にする。モーションブラーを入れると縁が 20 px 程度の階調になるため、ここを間違えると動く縁すべてに暗い縁取りが出る

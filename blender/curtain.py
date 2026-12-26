@@ -54,9 +54,15 @@ PANEL_H = 5.3  # 丈。画面下端より下まで垂らす
 TOP_Z = 5.05  # 吊り元の高さ。画面上端より上に出して、吊り元を見せない
 OVERLAP = 0.12  # 左右が中央で重なる量
 PLEAT_AMP = 0.165  # 吊った状態のひだの深さ
-GATHER = 0.16  # 開ききったとき、幅が何倍まで縮むか
-PULL_OUT = 0.55  # 寄せた束を画面の外へさらに逃がす量
-GATHER_AMP = 3.4  # 寄せたときのひだの深さの倍率
+GATHER = 0.21  # 開ききったとき、幅が何倍まで縮むか
+PULL_OUT = 0.14  # 寄せた束を外へ逃がす量。市販の幕素材は左右に脚を残す
+#: ピン留めする行と重み。1 行だけ固定すると、レール直下で布が折れる。
+PIN_ROWS = ((1.0, 0), (0.55, 1), (0.22, 2))
+#: シェイプキーで動かすときの、行ごとの追従量
+PIN_OPEN_SCALE = {0: 1.0, 1: 0.92, 2: 0.78}
+
+#: 寄せたときのひだの深さの倍率は固定値にせず、上端の弧長が変わらない値を解く。
+#: ここを決め打ちにすると、ピン留めした上端が布を引き伸ばして帆のように張る。
 
 # 上部の飾り幕
 VAL_H = 1.30  # 丈
@@ -67,26 +73,89 @@ VAL_PLEAT_AMP = 0.115
 VAL_Y = -0.46  # 幕より手前に出す（カメラは -Y 側）
 VAL_MARGIN = 0.40  # 左右に広げる量
 
-#: 開き方の抑揚。(進行 0..1, シェイプキーの値)。
-#: いったん内へ引き締めてから一気に開き、行き過ぎてから収まる。
-#: 等速に近い動きだと、尺の取れた高級な素材に見えない。
-OPEN_CURVE = (
-    (0.00, 0.000),
-    (0.08, -0.050),
-    (0.23, 0.175),
-    (0.46, 0.860),
-    (0.60, 1.070),
-    (0.78, 0.972),
-    (1.00, 1.000),
+#: 開き方の抑揚。(フレーム, シェイプキーの値, ハンドル)。
+#: 正規化した進行で書くと、頭と尻の死んだ時間が見えなくなるのでフレームで書く。
+#: 値 0.165 を下回る区間は画面上まったく変化しないので、溜めのあとは
+#: いきなりそこへ飛ばす。そうしないと冒頭 1 秒以上が静止画になる。
+OPEN_KEYS = (
+    (1, 0.000, "AUTO_CLAMPED"),
+    (6, 0.000, "AUTO_CLAMPED"),
+    (11, -0.060, "AUTO_CLAMPED"),  # 溜め。いったん内へ引き締める
+    # 画面が動き出すのはシェイプキー 0.3 付近から。そこまでを長く取ると
+    # 冒頭が静止画になるので、溜めの直後に一気に飛ばす。
+    (17, 0.300, "VECTOR"),
+    (26, 0.470, "VECTOR"),
+    (36, 0.730, "VECTOR"),  # 加速
+    (47, 0.960, "VECTOR"),
+    (55, 1.050, "AUTO_CLAMPED"),  # 行き過ぎ。大きくすると布が振り回される
+    (65, 0.978, "AUTO_CLAMPED"),  # 戻り
+    (75, 1.006, "AUTO_CLAMPED"),  # 小さく二度目
+    (88, 1.000, "AUTO_CLAMPED"),  # 収まり
 )
+#: 右の幕は少し遅れて、締まりもわずかに緩い。完全に同時だと機械に見える。
+SIDE_DELAY = {-1: 0, 1: 3}
+SIDE_GAIN = {-1: 1.0, 1: 0.97}
 
 
-def pleat_depth(u: float, v: float, pleats: int) -> float:
-    """ひだの深さ。位相と振幅をゆっくり揺らして、不揃いな布に見せる。"""
-    phase = 0.55 * math.sin(2 * math.pi * 1.7 * u + 0.9)
+
+#: 左右で本数と位相を変える。完全な鏡像だと一目で CG に見える。
+SIDE_PLEATS = {-1: 10, 1: 9}
+SIDE_PHASE = {-1: 0.0, 1: 1.37}
+
+
+def pleat_depth(u: float, v: float, pleats: int, phase0: float = 0.0) -> float:
+    """ひだの深さ。v=0 がレール、v=1 が裾。
+
+    位相と振幅をゆっくり揺らして不揃いにしたうえで、下へ行くほど深く、
+    本数が減るようにする。吊った布はレール側で摘まれて固定され、下では
+    ゆとりが解放されて隣のひだと合流するので、実物はこの向きになる。
+    """
+    phase = phase0 + 0.55 * math.sin(2 * math.pi * 1.7 * u + 0.9)
     amp = 1.0 + 0.42 * math.sin(2 * math.pi * 2.3 * u + 2.1)
     amp *= 1.0 + 0.18 * math.sin(2 * math.pi * 5.1 * u)
-    return PLEAT_AMP * amp * math.sin(2 * math.pi * pleats * u + phase) * (1.0 - 0.32 * v)
+    depth = 0.80 + 0.55 * v
+    hi = math.sin(2 * math.pi * pleats * u + phase)
+    lo = math.sin(2 * math.pi * (pleats * 0.62) * u + phase * 0.7 + 0.4)
+    w = v * v
+    return PLEAT_AMP * amp * depth * ((1.0 - w) * hi + w * lo)
+
+
+def _arclen(points) -> float:
+    return sum(math.dist(a, b) for a, b in zip(points, points[1:]))
+
+
+def _top_row(mult, x_inner, x_outer, side, pleats, phase0, gather=None, n=2000):
+    """上端の (x, y) 列。gather を渡すと寄せたあとの形になる。"""
+    pts = []
+    for i in range(n + 1):
+        u = i / n
+        x = x_inner + (x_outer - x_inner) * u
+        y = mult * pleat_depth(u, 0.0, pleats, phase0)
+        if gather is not None:
+            anchor = x_outer + side * PULL_OUT
+            x = anchor + (x - x_outer) * gather
+        pts.append((x, y))
+    return pts
+
+
+def solve_gather_amp(x_inner, x_outer, side, pleats, phase0) -> float:
+    """寄せたあとの上端の弧長が、吊った状態と一致する振幅倍率を二分法で解く。
+
+    ここを決め打ちの定数にすると弧長が保存されない。上端は pin_stiffness 1.0
+    で問答無用にその位置へ行くため、足りないぶんは下の布が伸びて帆になる。
+    """
+    target = _arclen(_top_row(1.0, x_inner, x_outer, side, pleats, phase0))
+    lo, hi = 0.05, 6.0
+    for _ in range(50):
+        mid = 0.5 * (lo + hi)
+        got = _arclen(
+            _top_row(mid, x_inner, x_outer, side, pleats, phase0, gather=GATHER)
+        )
+        if got < target:
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
 
 
 def action_fcurves(action):
@@ -108,22 +177,22 @@ def clear_scene():
 def make_panel(name: str, side: int, args) -> bpy.types.Object:
     """幕を 1 枚作る。side は -1 が左、+1 が右。"""
     nx, nz = args.subdiv_x, args.subdiv_z
+    pleats = SIDE_PLEATS[side]
+    phase0 = SIDE_PHASE[side]
     # 内側の端が中央（x=0）を OVERLAP ぶん越える位置に来るようにする
     x_inner = -side * OVERLAP
     x_outer = side * PANEL_W - side * OVERLAP
+    # 吊り込みの個体差。左右の高さをわずかに変える
+    top_z = TOP_Z - (0.015 if side < 0 else 0.0)
 
     verts, faces = [], []
     for iz in range(nz + 1):
         v = iz / nz
-        z = TOP_Z - PANEL_H * v
+        z = top_z - PANEL_H * v
         for ix in range(nx + 1):
             u = ix / nx
             x = x_inner + (x_outer - x_inner) * u
-            # 吊った状態のひだ。下にいくほど浅くなる。
-            # きれいな正弦波のままだと波板にしか見えないので、
-            # 周期と深さを低い周波数で揺らして不揃いにする。
-            y = pleat_depth(u, v, args.pleats)
-            verts.append((x, y, z))
+            verts.append((x, pleat_depth(u, v, pleats, phase0), z))
     for iz in range(nz):
         for ix in range(nx):
             a = iz * (nx + 1) + ix
@@ -136,51 +205,69 @@ def make_panel(name: str, side: int, args) -> bpy.types.Object:
     obj = bpy.data.objects.new(name, mesh)
     bpy.context.collection.objects.link(obj)
 
-    # 上端だけをピン留めする
+    # 上端をピン留めする。1 行だけ固定して次の行をいきなり自由にすると、
+    # レール直下で布が裂けたように折れるので、3 行かけて羽根付けする。
     group = obj.vertex_groups.new(name="pin")
-    group.add(list(range(nx + 1)), 1.0, "REPLACE")
+    for weight, row in PIN_ROWS:
+        group.add([row * (nx + 1) + i for i in range(nx + 1)], weight, "REPLACE")
 
-    # 開いた状態を シェイプキーで作る。動かすのは上端だけで、
+    # 開いた状態をシェイプキーで作る。動かすのはピン留めした行だけで、
     # 残りはシミュレーションが引きずってくれる。
     obj.shape_key_add(name="Basis", from_mix=False)
     key = obj.shape_key_add(name="Open", from_mix=False)
+    amp = solve_gather_amp(x_inner, x_outer, side, pleats, phase0)
+    print(f"[curtain] {name}: gather amp = {amp:.3f}")
+    anchor = x_outer + side * PULL_OUT
     for ix in range(nx + 1):
         u = ix / nx
         x = x_inner + (x_outer - x_inner) * u
-        # 外端を支点に幅を縮めたうえで、束ごと画面の外へ逃がす。
-        # 縮めるだけだと、垂れた裾が振り子のように中央へ残ってしまう。
-        anchor = x_outer + side * PULL_OUT
-        nx_pos = anchor + (x - x_outer) * GATHER
-        ny = GATHER_AMP * pleat_depth(u, 0.0, args.pleats)
-        key.data[ix].co = (nx_pos, ny, TOP_Z)
+        gx = anchor + (x - x_outer) * GATHER
+        gy = amp * pleat_depth(u, 0.0, pleats, phase0)
+        dx, dy = gx - x, gy - pleat_depth(u, 0.0, pleats, phase0)
+        for weight, row in PIN_ROWS:
+            idx = row * (nx + 1) + ix
+            bx, by, bz = verts[idx]
+            scale = PIN_OPEN_SCALE[row]
+            key.data[idx].co = (bx + dx * scale, by + dy * scale, bz)
 
-    start = args.settle
-    end = args.frames - 22
-    for t, value in OPEN_CURVE:
-        key.value = value
-        key.keyframe_insert("value", frame=round(start + (end - start) * t))
+    delay = SIDE_DELAY[side]
+    gain = SIDE_GAIN[side]
+    handles = {}
+    for frame, value, handle in OPEN_KEYS:
+        key.value = value * gain
+        key.keyframe_insert("value", frame=frame + delay)
+        handles[frame + delay] = handle
     for fc in action_fcurves(obj.data.shape_keys.animation_data.action):
         for kp in fc.keyframe_points:
             kp.interpolation = "BEZIER"
-            kp.handle_left_type = "AUTO_CLAMPED"
-            kp.handle_right_type = "AUTO_CLAMPED"
+            # 速い区間のキーまで AUTO_CLAMPED にすると、キーごとに速度が
+            # 平らになって全体が直線に均される。そこだけ VECTOR にする。
+            h = handles.get(round(kp.co[0]), "AUTO_CLAMPED")
+            kp.handle_left_type = h
+            kp.handle_right_type = h
 
     mod = obj.modifiers.new("Cloth", "CLOTH")
     s = mod.settings
-    s.quality = 8
-    s.mass = 0.30
-    s.tension_stiffness = 14
-    s.compression_stiffness = 14
-    s.shear_stiffness = 6
-    s.bending_stiffness = 2.2
-    s.air_damping = 1.0
+    s.quality = 11
+    s.mass = 0.55  # 重いベルベット。質量と剛性の比が垂れ方を決める
+    # 伸びと縮みは非対称にする。布は伸びないが、縮むときは座屈する。
+    # 同じ値にすると、寄せたときに座屈せず引き伸ばされて帆になる。
+    s.tension_stiffness = 40.0
+    s.compression_stiffness = 3.0
+    s.shear_stiffness = 5.0
+    s.bending_stiffness = 1.5  # 低すぎると裾が巻き上がって旗のように暴れる
+    s.air_damping = 2.6  # 速い動きで布が振り回されるのを抑える
     s.vertex_group_mass = "pin"
     s.pin_stiffness = 1.0
     col = mod.collision_settings
+    # 判定距離は辺長 (約 0.046 m) の 1/3 に取る。1/8 では折り返しが
+    # 触れ合う前に貫通してしまい、計算時間だけ使って何も効かない。
     col.use_self_collision = True
-    col.self_distance_min = 0.006
-    col.self_friction = 4.0
-    col.collision_quality = 3
+    col.self_distance_min = 0.015
+    col.self_friction = 6.0
+    col.collision_quality = 4
+    # コライダーを 1 つも置いていないので、毎フレームの探索は無駄
+    col.use_collision = False
     mod.point_cache.frame_start = 1
     mod.point_cache.frame_end = args.frames
 
@@ -237,12 +324,23 @@ def make_valance(args) -> bpy.types.Object:
     s.compression_stiffness = 18
     s.shear_stiffness = 8
     s.bending_stiffness = 3.0
-    s.air_damping = 2.0
+    s.air_damping = 1.2  # 強く効かせると、見える前に揺れが止まる
     s.vertex_group_mass = "pin"
     s.pin_stiffness = 1.0
     mod.collision_settings.use_self_collision = False
     mod.point_cache.frame_start = 1
     mod.point_cache.frame_end = args.frames
+
+    # 幕が引かれるときの連れ揺れ。吊り元ごとわずかに動かすと、
+    # 裾が遅れて振れる。動かないと上部だけ描き割りに見える。
+    for frame, loc in (
+        (16, (0.0, 0.0, 0.0)),
+        (26, (0.0, -0.045, 0.022)),
+        (42, (0.0, 0.015, -0.008)),
+        (62, (0.0, 0.0, 0.0)),
+    ):
+        obj.location = loc
+        obj.keyframe_insert("location", frame=frame)
 
     for poly in mesh.polygons:
         poly.use_smooth = True
@@ -323,12 +421,27 @@ def setup_scene(args):
             sockets["Strength"].default_value = 0.0
     scene.world = world
 
+    # ピーク時の画面速度が 1920 換算で 37 px/frame 出る。素のままだと
+    # 24fps でストロボを起こす。アルファ側も一緒にぼけるので透過は保たれる。
+    scene.render.use_motion_blur = True
+    scene.render.motion_blur_shutter = 0.5
+    if hasattr(scene.render, "motion_blur_position"):
+        scene.render.motion_blur_position = "CENTER"
+    if hasattr(scene, "eevee"):
+        if hasattr(scene.eevee, "motion_blur_steps"):
+            scene.eevee.motion_blur_steps = 2
+        if hasattr(scene.eevee, "motion_blur_max"):
+            scene.eevee.motion_blur_max = 48
+
     scene.render.image_settings.file_format = "PNG"
     scene.render.image_settings.color_mode = "RGBA"
-    scene.render.image_settings.color_depth = "8"
+    scene.render.image_settings.color_depth = "16"
 
     cam_data = bpy.data.cameras.new("Camera")
-    cam_data.lens = 55
+    # 55mm だとほぼ平行投影で、幕が切り抜きに見える。35mm まで寄せると
+    # 飾り幕とひだの山谷に奥行きが出る。カメラは水平・正面のままなので
+    # 垂直線は倒れない。
+    cam_data.lens = 35
     cam = bpy.data.objects.new("Camera", cam_data)
     # 幕の全幅 (PANEL_W*2 - OVERLAP*2) が 16:9 の横幅に収まる距離に引く
     half_w = PANEL_W - OVERLAP
@@ -377,6 +490,15 @@ def main():
 
     if args.save_blend:
         bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(args.save_blend))
+
+    # モーションブラーはサブフレームで評価されるため、ベイクしていないと
+    # 布がフレームごとにずれて結果が再現しなくなる。
+    bpy.context.view_layer.update()
+    try:
+        with bpy.context.temp_override(scene=scene):
+            bpy.ops.ptcache.bake_all(bake=True)
+    except Exception as exc:  # 失敗しても逐次評価で描けるので止めない
+        print(f"[curtain] bake skipped: {exc}")
 
     if args.still:
         # 1 枚だけ見るときも、布の状態はその手前まで進めないと出ない
