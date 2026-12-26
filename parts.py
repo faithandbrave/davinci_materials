@@ -485,6 +485,28 @@ def motif_sakura(s, a, u=1.0):
     return out
 
 
+def motif_ivy(s, a, u=1.0):
+    """蔦。3 裂の葉を交互に。葉と葉のあいだを空けて軽く見せる。
+
+    百合も試したが外した。縦に長い花は小さく置くと花弁の重なりが
+    潰れて、星型の点にしか見えない。小さな装飾として成立するのは、
+    輪郭が丸いか、葉のように単純な形に限られる。
+
+    月桂樹が対になって並ぶのに対し、こちらは互い違い。
+    枝が長いとき、同じ形の繰り返しに見えにくい。
+    """
+    out = []
+    side = 1 if int(u * 100) % 2 == 0 else -1
+    base = a + 90 * side
+    # 3 裂の葉。中央の裂片を長く、両脇を短く
+    for lean, length in ((0, 0.0150), (-38, 0.0098), (38, 0.0098)):
+        out.append((
+            leaf_points(length * s, length * 0.52 * s, base + lean,
+                        bow=0.22, curve=0.18),
+            True, None))
+    return out
+
+
 def motif_rose(s, a, u=1.0):
     """バラ。丸い花弁を 2 段に重ね、塗らずに線で描く。
 
@@ -512,6 +534,7 @@ MOTIFS = (
     ("Tulip", motif_tulip, 5, 1.00),
     ("Sakura", motif_sakura, 4, 1.05),
     ("Rose", motif_rose, 4, 1.05),
+    ("Ivy", motif_ivy, 5, 1.20),
 )
 
 
@@ -820,6 +843,7 @@ WREATH_MOTIFS = (
     ("Tulip", motif_tulip, 9, 1.45, -64.0),
     ("Sakura", motif_sakura, 10, 1.55, 0.0),
     ("Rose", motif_rose, 8, 1.45, 0.0),
+    ("Ivy", motif_ivy, 12, 1.40, 0.0),
 )
 
 
