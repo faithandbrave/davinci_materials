@@ -292,6 +292,34 @@ def input_values(path):
     return vals, defaults
 
 
+#: 式が参照しているツール名。Ctrl.A0 のような形を拾う。
+TOOLREF_RE = re.compile(r'\b([A-Z][A-Za-z0-9_]*)\.[A-Za-z_]\w*')
+
+#: 式の中の名前だが、ツールではないもの。
+NOT_A_TOOL = {"Point", "Text", "Math", "Input"}
+
+
+def dangling_refs(path):
+    """式が、そのテンプレートに無いツールを参照していないか。
+
+    Fusion は無い相手を指す式を黙って捨てる。入力が null になり、
+    そのツールが働かなくなるだけでエラーは出ない。
+    トランジションに Canvas はないのに Canvas.Width と書いて踏んだ。
+    """
+    text = open(path, encoding="utf-8", errors="ignore").read()
+    present = set(re.findall(r'\n\t+(\w+) = [A-Za-z]\w* \{', text))
+    rows = []
+    seen = set()
+    for m in re.finditer(r'Expression = "(.*?)"', text):
+        for ref in TOOLREF_RE.findall(m.group(1)):
+            if ref in NOT_A_TOOL or ref in present or ref in seen:
+                continue
+            seen.add(ref)
+            rows.append(f"  式が {ref} を参照しているが、そのツールがない"
+                        "（Fusion は黙って無視する）")
+    return rows
+
+
 def structural_problems(path):
     """見出しの本数、既定値のずれ、どこからも参照されない入力。"""
     rows = []
@@ -381,6 +409,7 @@ def main(target):
                     continue
                 rows.append(f"  {tool}.{k} に前例がない")
         rows.extend(structural_problems(p))
+        rows.extend(dangling_refs(p))
         for expr, why in bad_expressions(p):
             rows.append(f"  式に{why}がある: {expr}")
         if rows:
