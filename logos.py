@@ -1043,16 +1043,38 @@ def add_beat_pulse(t, src, *, ctrl="Ctrl", pos=(0, -340)):
     ph = f"(({el}/{beat})-math.floor({el}/{beat}))"
     # 立ち上がり 12% で 1 まで上がり、残りで戻る
     env = f"iif({ph}<0.12,{ph}/0.12,max(0,1-({ph}-0.12)/0.88)^1.8)"
+    # 大きさだけ 2.2% 動かしていたが、45 Logo Neon と並べて輝度を
+    # 測ったら振れ幅が 8.2% 対 8.1% で差が無かった。拍を感じさせる
+    # つもりが、実質 45 と同じ素材になっていた。
+    #
+    # 大きさを 6% に上げ、明るさも一緒に脈打たせる。ネオンの素材では
+    # 光の強弱のほうが拍として伝わる。
     t.tool(
         "BeatXf",
         "Transform",
         {
             "Input": I(op=src),
-            "Size": I(expr=f"1+0.022*{ctrl}.Beat*{env}"),
+            "Size": I(expr=f"1+0.060*{ctrl}.Beat*{env}"),
         },
         pos=pos,
     )
-    return "BeatXf"
+    # ColorGain.Gain には出荷テンプレートに前例がなく、検査が警告した。
+    # 今夜すでに同じ警告を握り潰して 40 Cinematic のロゴを消している
+    # （Glow.YGlowSize）。素直に従い、前例のある
+    # GainRed/GainGreen/GainBlue を同じ値で動かす。
+    gain = f"1+0.55*{ctrl}.Beat*{env}"
+    t.tool(
+        "BeatGlow",
+        "ColorGain",
+        {
+            "Input": I(op="BeatXf"),
+            "GainRed": I(expr=gain),
+            "GainGreen": I(expr=gain),
+            "GainBlue": I(expr=gain),
+        },
+        pos=(pos[0] + 110, pos[1]),
+    )
+    return "BeatGlow"
 
 
 def add_slice_reveal(t, logo_xf, *, ctrl="Ctrl", bands=7, pos=(-600, 0)):
