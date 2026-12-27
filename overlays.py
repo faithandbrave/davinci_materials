@@ -209,7 +209,11 @@ def add_bubbles(t, *, ctrl="Ctrl", count=26, seed=7781, pos=(-2000, 0)):
                 "Translate.X": I(expr=tx),
                 "Translate.Y": I(expr=ty),
                 "Solid": I(0),
-                "BorderWidth": I(expr=f"{r * 0.11:.5f}*{ctrl}.Size"),
+                # 輪が細すぎた。実写に重ねて素材のある画素だけで
+                # 明度差を測ったら、明るい背景で 13.5。23 Falling Petals の
+                # 45.2 と比べて、控えめを通り越して見えていない。
+                # 白は明るい背景と差が付きにくいので、太さで稼ぐ。
+                "BorderWidth": I(expr=f"{r * 0.20:.5f}*{ctrl}.Size"),
                 "AllowCombining": I(0),
                 "Opacity": I(expr=f"0.85*{fade}"),
                 **_tint(ctrl),
