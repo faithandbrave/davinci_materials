@@ -317,6 +317,31 @@ def dangling_refs(path):
             seen.add(ref)
             rows.append(f"  式が {ref} を参照しているが、そのツールがない"
                         "（Fusion は黙って無視する）")
+
+    # ツール名だけでなく入力名も見る。Ctrl は存在するので
+    # Ctrl.NeonAmount のように無い入力を指しても、ツール名の検査は
+    # 通ってしまう。実際 46 Logo Disco でこれを書いて、式ごと
+    # 無視されていた（やはりエラーは出ない）。
+    # Ctrl ブロックの終端を正規表現で取ろうとしたが、入れ子が深くて
+    # 合わなかった。次のツール定義が始まるところまでを Ctrl の範囲とする。
+    ctrl_inputs = set()
+    m = re.search(r'\n(\t+)Ctrl = \w+ \{', text)
+    if m:
+        depth = m.group(1)
+        rest = text[m.end():]
+        nxt = re.search(r'\n' + depth + r'\w+ = [A-Za-z]\w* \{', rest)
+        blob = rest[:nxt.start()] if nxt else rest
+        ctrl_inputs |= set(re.findall(r'\n\t+(\w+) = Input \{', blob))
+        ctrl_inputs |= set(re.findall(r'\n\t+(\w+) = ordered\(\) \{', blob))
+        ctrl_inputs |= set(re.findall(r'INPS_Name\s*=\s*"([^"]+)"', blob))
+    if ctrl_inputs:
+        for m2 in re.finditer(r'Expression = "(.*?)"', text):
+            for ref in re.findall(r'\bCtrl\.(\w+)', m2.group(1)):
+                if ref in ctrl_inputs or ref in seen:
+                    continue
+                seen.add(ref)
+                rows.append(f"  式が Ctrl.{ref} を参照しているが、"
+                            "その入力がない（Fusion は黙って無視する）")
     return rows
 
 

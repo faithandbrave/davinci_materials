@@ -1170,8 +1170,12 @@ def logo_disco():
     body = stack_street(t, [
         (disc, "1"),
         (leak, "Ctrl.Leak*0.20", "Screen"),
-        (xf, "0.35"),
-        (neon, "1", "Screen"),
+        # 素のロゴを 0.35 まで落としていた。仮ロゴは細い線なので
+        # ネオンだけで形が読めたが、塗りのある実ロゴ（Arthur Murray）を
+        # 入れたらロゴが紫の円盤に沈んで読めなくなった。
+        # ロゴは不透明に戻し、ネオンは縁の光として足す。
+        (xf, "1"),
+        (neon, "0.8", "Screen"),
     ])
     pushed = add_push(t, body)
     out = add_grain(t, pushed)
