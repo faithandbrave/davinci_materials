@@ -613,7 +613,7 @@ def place_logo_flank(t, index, label, shapes):
     return out
 
 
-def _logo_ctrl(t, *, motif=False, in_pct=30, out_pct=20, **kw):
+def _logo_ctrl(t, *, motif=False, spread=0.06, in_pct=30, out_pct=20, **kw):
     c, i = logo_controls(**kw)
     if motif:
         # モチーフの出し分けは Ctrl.M0〜M3 でやる。これを入れずに
@@ -622,7 +622,7 @@ def _logo_ctrl(t, *, motif=False, in_pct=30, out_pct=20, **kw):
         m_c, m_i = motif_controls()
         c.update(m_c)
         i.update(m_i)
-        o_c, o_i = ornament_controls(spread=0.06, scale=1.5)
+        o_c, o_i = ornament_controls(spread=spread, scale=1.5)
         c.update(o_c)
         i.update(o_i)
     # LabelControl は「次に続く N 本」を畳む。数が多いと次の見出し自体を
@@ -672,13 +672,19 @@ def logo_shine():
 
 def logo_laurel():
     """ロゴの左右にモチーフの小枝が開く。教室・サークル向け。"""
-    t, xf, sh = _logo_base("ElegantLogoLaurel", motif=True, size=0.46)
+    t, xf, sh = _logo_base("ElegantLogoLaurel", motif=True, size=0.46,
+                           spread=0.17)
     orn = add_motif_ornament(t, place_logo_flank, stage=2)
     finish_logo(t, [(sh, "Ctrl.E0*Ctrl.Shadow"), (xf, "Ctrl.E0"),
                     (orn, "Ctrl.ShowAccent*Ctrl.OrnOpacity")], label="Logo",
                 size=0.46, accent_color=False)
     t.expose("Ctrl", "Motif", "Motif", default=0)
-    t.expose("Ctrl", "OrnSpread", "Accent Gap", default=0.06)
+    # 小枝の位置は 0.31*LogoSize+OrnSpread で決まる。LogoSize は
+    # ロゴの高さに対する倍率なので、横長のロゴでは枝が内側に入り込む。
+    # 仮ロゴ（ほぼ正方形）では問題なかったが、実際のロゴ
+    # （Arthur Murray は横長）を入れたら枝が文字に重なった。
+    # 横長のロゴのほうが多いので、既定を広げる。
+    t.expose("Ctrl", "OrnSpread", "Accent Gap", default=0.17)
     t.expose("Ctrl", "OrnScale", "Accent Scale", default=1.5)
     return "32 Logo Laurel", t.render(), "Generators"
 
